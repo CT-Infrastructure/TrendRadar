@@ -76,16 +76,18 @@ class RssTotalCountTests(unittest.TestCase):
                 self.assertEqual(len(raw_items), expected)
                 self.assertEqual(analyzer._rss_total_count, expected)
 
-    def test_total_count_preserved_when_keywords_match_or_are_unconfigured(self):
-        keyword_groups = [{"required": [], "normal": ["RSS"], "group_key": "RSS"}]
+    def test_total_count_stays_independent_of_keyword_matches(self):
+        self.items[0].title = "Priority RSS item"
+        keyword_groups = [{"required": [], "normal": ["Priority"], "group_key": "Priority"}]
         for mode, expected in self.MODE_TOTALS:
-            for groups in (keyword_groups, []):
-                with self.subTest(mode=mode, groups=groups):
+            for groups, expected_matches in ((keyword_groups, 1), ([], expected)):
+                with self.subTest(mode=mode, keywords_configured=bool(groups)):
                     analyzer = self.make_analyzer(mode)
                     analyzer.ctx.load_frequency_words.return_value = (groups, [], [])
-                    rss_stats, _, _, _ = analyzer._process_rss_data_by_mode(self.rss_data)
+                    rss_stats, _, raw_items, _ = analyzer._process_rss_data_by_mode(self.rss_data)
 
-                    self.assertEqual(sum(stat["count"] for stat in rss_stats), expected)
+                    self.assertEqual(sum(stat["count"] for stat in rss_stats), expected_matches)
+                    self.assertEqual(len(raw_items), expected)
                     self.assertEqual(analyzer._rss_total_count, expected)
 
     def test_total_count_kept_when_rss_display_is_disabled(self):
