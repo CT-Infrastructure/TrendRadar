@@ -12,6 +12,7 @@ from typing import Dict, Any, Optional
 import yaml
 
 from .config import parse_multi_account_config, validate_paired_configs
+from .jev_config import JevConfig
 from trendradar.utils.time import DEFAULT_TIMEZONE
 
 
@@ -533,6 +534,7 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
 
     Raises:
         FileNotFoundError: 配置文件不存在
+        ValueError: Jev 配置无效
     """
     if config_path is None:
         config_path = os.environ.get("CONFIG_PATH", "config/config.yaml")
@@ -590,6 +592,9 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
 
     # 筛选策略配置
     config["FILTER"] = _load_filter_config(config_data)
+
+    # Jev 适配器配置
+    config["JEV"] = JevConfig.from_mapping(config_data.get("jev"))
 
     # 推送内容显示配置
     config["DISPLAY"] = _load_display_config(config_data)

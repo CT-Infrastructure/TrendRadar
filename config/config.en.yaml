@@ -218,6 +218,19 @@ ai_filter:
 
 
 # ===============================================================
+# 4.7 Jev Adapter Settings
+# ===============================================================
+jev:
+  enabled: false
+  mode: "off"                         # off | shadow | hybrid
+  model: ""                           # Required when enabled in shadow or hybrid mode
+  timeout_seconds: 10.0               # Greater than 0, up to 60
+  max_concurrency: 1                  # 1 to 8
+  max_requests_per_run: 20            # 1 to 100
+  failure_policy: "fallback"
+
+
+# ===============================================================
 # 5. Push Content Control
 #
 # Centrally manage which regions appear in the push message and in what order
