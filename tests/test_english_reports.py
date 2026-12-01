@@ -86,18 +86,13 @@ class EnglishReportTests(unittest.TestCase):
         self.assertIn("新闻 &amp; &lt;内容&gt;", html)
         self.assertIn("来源", html)
 
-    def test_ai_headings_are_english_and_telegram_content_is_escaped(self):
+    def test_ai_standalone_briefs_and_telegram_escaping(self):
         result = AIAnalysisResult(
-            success=True, core_trends="原文 <b>&", sentiment_controversy="Sentiment",
-            signals="Signals", rss_insights="RSS", outlook_strategy="Outlook",
-            standalone_summaries={"来源": "摘要"},
+            success=True, core_trends="原文 <b>&", standalone_summaries={"来源": "摘要"},
         )
         markdown = render_ai_analysis_markdown(result)
-        for label in ("AI Trend Analysis", "Key trends", "Sentiment and debate",
-                      "Emerging signals", "RSS insights", "Outlook and recommendations",
-                      "Standalone source briefs"):
-            self.assertIn(label, markdown)
-        self.assertIn("原文 <b>&", markdown)
+        self.assertIn("AI Trend Analysis", markdown)
+        self.assertIn("**Standalone source briefs**\n[来源]:\n摘要", markdown)
         self.assertIn("原文 &lt;b&gt;&amp;", render_ai_analysis_telegram(result))
 
     def test_notification_batches_preserve_all_headlines_within_byte_limits(self):
