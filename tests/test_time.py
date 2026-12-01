@@ -25,10 +25,10 @@ def test_equivalent_fractional_timestamps(stamp):
 
 
 def test_fractional_negative_offset_at_freshness_boundary():
-    now = datetime(2026, 10, 2, 3, tzinfo=timezone.utc)
+    now = datetime(2026, 10, 2, 5, microsecond=500_000, tzinfo=timezone.utc)
     with patch("trendradar.utils.time.get_configured_time", return_value=now):
         assert is_within_days("2026-10-01T00:00:00.500-05:00", 1)
-        assert not is_within_days("2026-09-30T00:00:00.500-05:00", 1)
+        assert not is_within_days("2026-10-01T00:00:00.499-05:00", 1)
 
 
 def test_invalid_timestamp_and_disabled_filter_fallbacks():
