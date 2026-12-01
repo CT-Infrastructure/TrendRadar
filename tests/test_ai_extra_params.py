@@ -62,17 +62,6 @@ class AIExtraParamsTests(unittest.TestCase):
             with self.subTest(overrides=overrides):
                 self.assertEqual(self.chat_params(overrides), self.expected)
 
-    def test_extra_request_parameters_and_headers_are_forwarded(self):
-        extra = {
-            "top_p": 0.8,
-            "presence_penalty": 0.0,
-            "stop": ["END"],
-            "extra_headers": {"X-Example-Trace": "test-trace"},
-        }
-        self.assertEqual(
-            self.chat_params({"EXTRA_PARAMS": extra}), {**self.expected, **extra}
-        )
-
     def test_non_dict_extra_params_are_ignored(self):
         for invalid in ("invalid", 42, True, ["unexpected"]):
             with self.subTest(value=invalid), redirect_stdout(io.StringIO()) as output:
@@ -81,22 +70,17 @@ class AIExtraParamsTests(unittest.TestCase):
                 )
                 self.assertIn("extra_params", output.getvalue())
 
-    def test_call_kwargs_override_configured_supplemental_parameters(self):
+    def test_call_options_override_matching_extras_and_preserve_other_extras(self):
         extra = {
             "top_p": 0.8,
+            "presence_penalty": 0.0,
             "stop": ["CONFIG_END"],
-            "presence_penalty": 0.4,
+            "extra_headers": {"X-Example-Trace": "test-trace"},
         }
+        call_options = {"top_p": 0.2, "stop": ["CALL_END"]}
         self.assertEqual(
-            self.chat_params(
-                {"EXTRA_PARAMS": extra}, top_p=0.2, stop=["CALL_END"]
-            ),
-            {
-                **self.expected,
-                "top_p": 0.2,
-                "stop": ["CALL_END"],
-                "presence_penalty": 0.4,
-            },
+            self.chat_params({"EXTRA_PARAMS": extra}, **call_options),
+            {**self.expected, **extra, **call_options},
         )
 
     def test_extra_params_cannot_replace_assembled_core_parameters(self):

@@ -3,6 +3,7 @@
 import json
 import os
 import unittest
+from html import escape
 from unittest.mock import patch
 
 # Keep standalone test runs offline during LiteLLM's import.
@@ -42,53 +43,37 @@ class AnalysisResponseNormalizationTests(unittest.TestCase):
                 self.assertEqual(_coerce_analysis_text(value), expected)
                 self.assertEqual(_coerce_analysis_text([value]), expected)
 
-    def test_array_sections_are_renderable_after_response_parsing(self):
-        response = json.dumps(
-            {
-                "core_trends": ["first", {"title": "second"}],
-                "sentiment_controversy": ["sentiment"],
-                "signals": ["signal"],
-                "rss_insights": ["rss"],
-                "outlook_strategy": ["outlook"],
-            }
-        )
-
+    def test_structured_response_renders_in_markdown_and_html(self):
+        sections = {
+            "core_trends": "Key trends",
+            "sentiment_controversy": "Sentiment and debate",
+            "signals": "Emerging signals",
+            "rss_insights": "RSS insights",
+            "outlook_strategy": "Outlook and recommendations",
+        }
+        payload = {
+            field: [f"<{field}> & 中文", {"title": f"{heading} & <热点>"}]
+            for field, heading in sections.items()
+        }
+        response = json.dumps(payload, ensure_ascii=False)
         result = AIAnalyzer.__new__(AIAnalyzer)._parse_response(response)
-        rendered = render_ai_analysis_markdown(result)
-
         self.assertTrue(result.success)
-        self.assertEqual(result.core_trends, 'first\n{"title": "second"}')
-        self.assertIn('first\n{"title": "second"}', rendered)
-        self.assertIn("sentiment", rendered)
-        self.assertIn("signal", rendered)
-        self.assertIn("rss", rendered)
-        self.assertIn("outlook", rendered)
 
-    def test_html_report_renders_and_escapes_each_structured_section(self):
-        fields = (
-            "core_trends", "sentiment_controversy", "signals",
-            "rss_insights", "outlook_strategy",
+        markdown = render_ai_analysis_markdown(result)
+        html = render_html_content(
+            report_data={
+                "stats": [], "new_titles": [], "failed_ids": [], "total_new_count": 0,
+            },
+            total_titles=0,
+            ai_analysis=result,
         )
-        for field in fields:
-            with self.subTest(field=field):
-                response = json.dumps({field: [
-                    "<script>alert(1)</script>",
-                    {"title": "中文 & <热点>"},
-                ]}, ensure_ascii=False)
-                result = AIAnalyzer.__new__(AIAnalyzer)._parse_response(response)
-                rendered = render_html_content(
-                    report_data={
-                        "stats": [], "new_titles": [], "failed_ids": [],
-                        "total_new_count": 0,
-                    },
-                    total_titles=0,
-                    ai_analysis=result,
-                )
-
-                self.assertTrue(result.success)
-                self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", rendered)
-                self.assertIn("中文 &amp; &lt;热点&gt;", rendered)
-                self.assertNotIn("<script>alert(1)</script>", rendered)
+        for field, heading in sections.items():
+            with self.subTest(section=heading):
+                title, detail = payload[field]
+                lines = f'{title}\n{{"title": "{detail["title"]}"}}'
+                self.assertIn(f"**{heading}**\n{lines}", markdown)
+                self.assertIn(escape(lines).replace("\n", "<br>"), html)
+                self.assertNotIn(title, html)
 
 
 if __name__ == "__main__":
