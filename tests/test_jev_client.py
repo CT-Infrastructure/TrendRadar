@@ -202,16 +202,36 @@ class JevTests(unittest.TestCase):
             self.assertNotIn(token, report)
 
     def test_worker_debug_output_and_provider_error_text_are_private(self):
-        with tempfile.TemporaryDirectory() as temp:
-            script = Path(temp) / "fault.py"
-            script.write_text("import sys,json\\nprint('private-article-secret',file=sys.stderr)\\n"
-                              "print(json.dumps({'status':'api_error','message':'private-article-secret'}))\\n")
-            client = JevClient(SETTINGS, transport=ProcessTransport(script), key_available=lambda: True)
-            output = io.StringIO()
-            with self.assertNoLogs("trendradar.ai.jev_client", level="DEBUG"), redirect_stdout(output), redirect_stderr(output):
-                result = decide(client)
-            self.assertEqual(result.status, Status.API_ERROR)
-            self.assertNotIn("private-article-secret", output.getvalue() + repr(result) + repr(client.metrics()))
+        # Quota is the positive control: a crashed or unparsable worker yields api_error, never quota.
+        for status in ("api_error", "quota"):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as temp:
+                script, marker = Path(temp) / "fault.py", Path(temp) / "ran"
+                script.write_text(
+                    "import json,sys\n"
+                    "payload = json.load(sys.stdin)\n"
+                    "print('private-article-secret', file=sys.stderr)\n"
+                    f"open({str(marker)!r}, 'w').write(payload['state']['title'])\n"
+                    f"print(json.dumps({{'status': {status!r}, 'message': 'private-article-secret'}}))\n")
+                compile(script.read_text(), str(script), "exec")
+                client = JevClient(SETTINGS, transport=ProcessTransport(script), key_available=lambda: True)
+                output = io.StringIO()
+                # Capture file descriptors too, since the worker would write to inherited fds, not sys.stderr.
+                with tempfile.TemporaryFile("w+") as sink:
+                    saved = [os.dup(1), os.dup(2)]
+                    try:
+                        sys.stdout.flush(), sys.stderr.flush()
+                        os.dup2(sink.fileno(), 1), os.dup2(sink.fileno(), 2)
+                        with (self.assertNoLogs("trendradar.ai.jev_client", level="DEBUG"),
+                              redirect_stdout(output), redirect_stderr(output)):
+                            result = decide(client)
+                    finally:
+                        os.dup2(saved[0], 1), os.dup2(saved[1], 2)
+                        os.close(saved[0]), os.close(saved[1])
+                    sink.seek(0)
+                    output.write(sink.read())
+                self.assertEqual(marker.read_text(), "private article body canary")
+                self.assertEqual(result.status, Status(status))
+                self.assertNotIn("private-article-secret", output.getvalue() + repr(result) + repr(client.metrics()))
 
     @unittest.skipUnless(find_spec("typesafe_sdk"), "install the jev extra for the official SDK wire contract")
     def test_official_sdk_choice_score_noul_over_fake_http(self):
