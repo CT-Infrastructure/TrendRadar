@@ -7,6 +7,8 @@ SQLite 存储 Mixin
 
 import sqlite3
 from abc import abstractmethod
+from contextlib import closing, contextmanager
+from dataclasses import asdict, fields
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -100,6 +102,57 @@ class SQLiteStorageMixin:
             self._migrate_rss_schema(conn)
 
         conn.commit()
+
+    @contextmanager
+    def _jev_connection(self, date):
+        # Short-lived connections let parallel classifiers use the same daily
+        # file without sharing a legacy reader's thread-affine connection.
+        with closing(sqlite3.connect(self._get_db_path(date))) as conn:
+            conn.row_factory = sqlite3.Row
+            initialized = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='jev_decisions'"
+            ).fetchone()
+            if not initialized:
+                self._init_tables(conn, "news")
+            yield conn
+
+    def get_jev_decision_history(self, key, *, limit=None):
+        from trendradar.ai.jev_decisions import JevDecision, JevDecisionRecord
+
+        if limit is not None and (type(limit) is not int or limit < 1):
+            raise ValueError("limit must be a positive integer")
+        with self._jev_connection(key.date) as conn:
+            rows = conn.execute(
+                "SELECT * FROM jev_decisions WHERE cache_key = ? ORDER BY id DESC LIMIT ?",
+                (key.cache_key, -1 if limit is None else limit),
+            )
+            return [
+                JevDecisionRecord(
+                    key, JevDecision(**{field.name: row[field.name] for field in fields(JevDecision)}),
+                    row["created_at"], row["expires_at"],
+                )
+                for row in rows
+            ]
+
+    def save_jev_decision(self, record):
+        values = {
+            **asdict(record.key), **asdict(record.decision), "cache_key": record.key.cache_key,
+            "created_at": record.created_at, "expires_at": record.expires_at,
+        }
+        with self._jev_connection(record.key.date) as conn, conn:
+            conn.execute("""
+                INSERT INTO jev_decisions (
+                    cache_key, date, source_type, source_id, news_item_id, article_fingerprint,
+                    interests_file, interests_hash, tag_version, model, model_version, policy_version,
+                    purpose, status, relevance_probability, category_tag_id, category_confidence,
+                    newsworthiness, route, error_code, created_at, expires_at
+                ) VALUES (
+                    :cache_key, :date, :source_type, :source_id, :news_item_id, :article_fingerprint,
+                    :interests_file, :interests_hash, :tag_version, :model, :model_version, :policy_version,
+                    :purpose, :status, :relevance_probability, :category_tag_id, :category_confidence,
+                    :newsworthiness, :route, :error_code, :created_at, :expires_at
+                )
+            """, values)
 
     def _migrate_rss_schema(self, conn: sqlite3.Connection) -> None:
         """迁移 rss_items 表结构（为已有数据库添加 guid 列）"""

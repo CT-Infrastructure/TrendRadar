@@ -475,6 +475,13 @@ class StorageBackend(ABC):
         """结束批量模式"""
         pass
 
+    def get_jev_decision_history(self, key, *, limit=None):
+        """Optional storage capability, newest attempt first."""
+        return []
+
+    def save_jev_decision(self, record):
+        raise NotImplementedError("This backend does not support durable Jev decisions")
+
     def get_active_ai_filter_tags(self, date: Optional[str] = None, interests_file: str = "ai_interests.txt") -> List[Dict]:
         return []
 

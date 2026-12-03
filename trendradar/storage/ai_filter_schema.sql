@@ -64,3 +64,36 @@ CREATE INDEX IF NOT EXISTS idx_ai_filter_results_news ON ai_filter_results(news_
 CREATE INDEX IF NOT EXISTS idx_ai_filter_results_tag ON ai_filter_results(tag_id);
 CREATE INDEX IF NOT EXISTS idx_analyzed_news_lookup ON ai_filter_analyzed_news(source_type, interests_file);
 CREATE INDEX IF NOT EXISTS idx_analyzed_news_hash ON ai_filter_analyzed_news(interests_file, prompt_hash);
+
+-- Append-only Jev attempts in the daily news DB (including decisions on RSS).
+-- created_at / expires_at are UTC Unix seconds. Failed and abstained attempts
+-- have no expiry and never satisfy a cache lookup.
+CREATE TABLE IF NOT EXISTS jev_decisions (
+    id INTEGER PRIMARY KEY,
+    cache_key TEXT NOT NULL,
+    date TEXT NOT NULL,
+    source_type TEXT NOT NULL CHECK (source_type IN ('hotlist', 'rss')),
+    source_id TEXT NOT NULL,
+    news_item_id INTEGER NOT NULL CHECK (news_item_id > 0),
+    article_fingerprint TEXT NOT NULL,
+    interests_file TEXT NOT NULL,
+    interests_hash TEXT NOT NULL,
+    tag_version INTEGER NOT NULL CHECK (tag_version >= 0),
+    model TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    policy_version TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('success', 'unmatched', 'abstain', 'failed')),
+    relevance_probability REAL CHECK (relevance_probability BETWEEN 0 AND 1),
+    category_tag_id INTEGER CHECK (category_tag_id IS NULL OR (category_tag_id > 0 AND status = 'success')),
+    category_confidence REAL CHECK (category_confidence BETWEEN 0 AND 1),
+    newsworthiness TEXT CHECK (newsworthiness IN ('routine', 'noteworthy', 'major', 'urgent')),
+    route TEXT CHECK (route IN ('skip', 'lightweight', 'standard', 'deep', 'review_required')),
+    error_code TEXT,
+    created_at REAL NOT NULL,
+    expires_at REAL,
+    CHECK ((status = 'failed') = (error_code IS NOT NULL)),
+    CHECK ((status IN ('success', 'unmatched')) = (expires_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_jev_decisions_cache ON jev_decisions(cache_key, id DESC);
+CREATE INDEX IF NOT EXISTS idx_jev_decisions_article ON jev_decisions(source_type, news_item_id, interests_file);
