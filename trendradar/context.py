@@ -40,7 +40,6 @@ from trendradar.notification import (
 )
 from trendradar.ai import AITranslator
 from trendradar.ai.jev_client import DecisionClient, JevClient
-from trendradar.ai.jev_metrics import flush as flush_jev_metrics, from_env as jev_metrics_from_env
 from trendradar.core.jev_config import JevSettings
 from trendradar.ai.filter import AIFilterResult
 from trendradar.ai.filter_pipeline import AIFilterPipeline, _TagExtractionError
@@ -71,7 +70,7 @@ class AppContext:
     """
 
     def __init__(self, config: Dict[str, Any], *, jev_client: DecisionClient | None = None,
-                 jev_shadow_recorder: Any = None, jev_metrics: Any = None):
+                 jev_shadow_recorder: Any = None):
         """
         初始化应用上下文
 
@@ -82,10 +81,8 @@ class AppContext:
         self._storage_manager = None
         self._scheduler = None
         # All features in this run share one budget and circuit, including concurrent callers.
-        # Local Jev metrics: off unless TRENDRADAR_JEV_METRICS is set. No exporter.
-        self.jev_metrics = jev_metrics if jev_metrics is not None else jev_metrics_from_env()
         self.jev_client: DecisionClient = jev_client if jev_client is not None else JevClient(
-            JevSettings.from_mapping(config.get("JEV")), metrics=self.jev_metrics,
+            JevSettings.from_mapping(config.get("JEV"))
         )
         # Observe-only headline classification results (ai_filter.jev_shadow). Never read by reports.
         self.jev_shadow_recorder = jev_shadow_recorder
@@ -522,7 +519,6 @@ class AppContext:
             get_time_func=self.get_time,
             jev_client=self.jev_client,
             jev_shadow_recorder=self.jev_shadow_recorder,
-            jev_metrics=self.jev_metrics,
         )
 
     def _default_jev_shadow_recorder(self, storage):
@@ -567,11 +563,18 @@ class AppContext:
             self._storage_manager.cleanup()
             self._storage_manager = None
 
+    @property
+    def jev_metrics(self):
+        """The run's local Jev metrics collector (a no-op unless TRENDRADAR_JEV_METRICS is set)."""
+        from trendradar.ai.jev_metrics import NULL_METRICS
+        return getattr(self.jev_client, "metrics_collector", NULL_METRICS)
+
     def report_jev_metrics(self) -> None:
         """At the end of a run, print the Jev metrics line and save the local snapshot if configured.
 
         Does nothing while metrics are off (the default). Never raises.
         """
+        from trendradar.ai.jev_metrics import flush as flush_jev_metrics
         metrics = self.jev_metrics
         if not getattr(metrics, "enabled", False) or getattr(self, "_jev_metrics_reported", False):
             return

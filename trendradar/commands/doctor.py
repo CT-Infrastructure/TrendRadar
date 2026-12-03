@@ -10,7 +10,6 @@ from typing import Dict, List, Optional, Tuple
 
 from trendradar import __version__
 from trendradar.core.jev_config import JevSettings, diagnosis
-from trendradar.ai.jev_metrics import doctor_detail as jev_metrics_detail
 from trendradar.context import AppContext
 from trendradar.core import load_config, parse_multi_account_config, validate_paired_configs
 
@@ -130,7 +129,6 @@ def run_doctor(config_path: Optional[str] = None) -> bool:
 def _check_with_config(results: List[Tuple[str, str, str]], config: Dict) -> None:
     state, detail = diagnosis(JevSettings.from_mapping(config.get("JEV")))
     _record_result(results, state, "Jev decisions", detail)
-    _record_result(results, "pass", "Jev metrics", jev_metrics_detail())
     # 4) 调度配置检查
     try:
         ctx = AppContext(config)
@@ -139,6 +137,9 @@ def _check_with_config(results: List[Tuple[str, str, str]], config: Dict) -> Non
         _record_result(results, "pass", "Schedule configuration", detail)
     except Exception as e:
         _record_result(results, "fail", "Schedule configuration", f"Parsing failed: {e}")
+
+    from trendradar.ai.jev_metrics import doctor_detail as jev_metrics_detail
+    _record_result(results, "pass", "Jev metrics", jev_metrics_detail())
 
     # 5) AI 配置检查
     ai_analysis_enabled = config.get("AI_ANALYSIS", {}).get("ENABLED", False)

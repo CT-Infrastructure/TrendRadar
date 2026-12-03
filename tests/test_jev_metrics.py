@@ -225,6 +225,14 @@ class ClientMetricsTests(unittest.TestCase):
         self.assertEqual(results[0], results[1])
         self.assertEqual(results[0], results[2])
         self.assertIsNone(real_client(NULL_METRICS)[0]._metrics)
+        self.assertIs(real_client(NULL_METRICS)[0].metrics_collector, NULL_METRICS)
+
+    def test_default_collector_follows_environment(self):
+        settings = JevSettings(enabled=True, mode="shadow")
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertIs(JevClient(settings, transport=Mock()).metrics_collector, NULL_METRICS)
+        with patch.dict(os.environ, {jev_metrics.ENV_ENABLE: "1"}, clear=True):
+            self.assertIsInstance(JevClient(settings, transport=Mock()).metrics_collector, JevMetrics)
 
     def test_statuses_are_known_to_the_collector(self):
         self.assertLessEqual({s.value for s in DecisionStatus}, jev_metrics.KNOWN_STATUSES)
@@ -324,8 +332,11 @@ class PipelineAgreementTests(unittest.TestCase):
 
     def run_pipeline(self, metrics, fail_rss=False):
         storage = FakeStorage()
+        client = FakeClient()
+        if metrics is not None:
+            client.metrics_collector = metrics  # as exposed by JevClient
         pipeline = AIFilterPipeline(shadow_config(True), storage, lambda: datetime(2026, 12, 3, 9, 0),
-                                    jev_client=FakeClient(), jev_metrics=metrics)
+                                    jev_client=client)
         with patch("trendradar.ai.filter_pipeline.AIFilter", FakeAIFilter), \
                 patch.object(FakeAIFilter, "fail_rss", fail_rss), redirect_stdout(io.StringIO()):
             result = pipeline.run("interests.txt")

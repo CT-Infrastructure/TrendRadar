@@ -171,8 +171,12 @@ class JevClient:
     def __init__(self, settings: JevSettings, *, transport: SDKTransport | None = None,
                  key_available: Callable[[], bool] | None = None, metrics: Any = None):
         self.settings = settings
-        # Optional local collector (trendradar.ai.jev_metrics). None or disabled records nothing.
-        self._metrics = metrics if metrics is not None and getattr(metrics, "enabled", False) else None
+        # Local collector (trendradar.ai.jev_metrics). By default it comes from TRENDRADAR_JEV_METRICS,
+        # which is unset, so nothing is recorded. A disabled collector is dropped entirely.
+        if metrics is None:
+            from trendradar.ai.jev_metrics import from_env
+            metrics = from_env()
+        self._metrics = metrics if getattr(metrics, "enabled", False) else None
         self._transport = transport if transport is not None else ProcessTransport()
         self._injected = transport is not None
         self._key_available = key_available or (lambda: bool(os.environ.get("TYPESAFE_API_KEY", "").strip()))
@@ -184,6 +188,14 @@ class JevClient:
         self._failures = 0
         self._open_until = 0.0
         self._probing = False
+
+    @property
+    def metrics_collector(self):
+        """The enabled local collector, or the shared no-op collector."""
+        if self._metrics is not None:
+            return self._metrics
+        from trendradar.ai.jev_metrics import NULL_METRICS
+        return NULL_METRICS
 
     def metrics(self) -> dict:
         with self._lock:
