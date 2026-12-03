@@ -39,9 +39,12 @@ from trendradar.notification import (
     NotificationDispatcher,
 )
 from trendradar.ai import AITranslator
+from trendradar.ai.jev_client import DecisionClient, JevClient
+from trendradar.core.jev_config import JevSettings
 from trendradar.ai.filter import AIFilterResult
 from trendradar.ai.filter_pipeline import AIFilterPipeline, _TagExtractionError
 from trendradar.storage import get_storage_manager
+
 
 
 class AppContext:
@@ -66,7 +69,7 @@ class AppContext:
         html = ctx.generate_html_report(stats, total_titles, ...)
     """
 
-    def __init__(self, config: Dict[str, Any]):
+    def __init__(self, config: Dict[str, Any], *, jev_client: DecisionClient | None = None):
         """
         初始化应用上下文
 
@@ -76,6 +79,10 @@ class AppContext:
         self.config = config
         self._storage_manager = None
         self._scheduler = None
+        # All features in this run share one budget and circuit, including concurrent callers.
+        self.jev_client: DecisionClient = jev_client if jev_client is not None else JevClient(
+            JevSettings.from_mapping(config.get("JEV"))
+        )
 
     # === 配置访问 ===
 
