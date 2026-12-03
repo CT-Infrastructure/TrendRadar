@@ -30,6 +30,10 @@ class ParsedRSSItem:
     summary: Optional[str] = None
     author: Optional[str] = None
     guid: Optional[str] = None
+    # 条目声明的原始来源（RSS <source>、feedburner:origLink、JSON Feed external_url）。
+    # 仅作出处信息记录，不会替换 url。
+    source_url: Optional[str] = None
+    source_title: Optional[str] = None
 
 
 class RSSParser:
@@ -46,6 +50,8 @@ class RSSParser:
             raise ImportError("RSS parsing requires feedparser: pip install feedparser")
 
         self.max_summary_length = max_summary_length
+        # 最近一次 parse() 的原始统计，供源质量诊断使用；不影响解析结果。
+        self.last_stats: Dict[str, Any] = {}
 
     def parse(self, content: str, feed_url: str = "") -> List[ParsedRSSItem]:
         """
@@ -58,6 +64,8 @@ class RSSParser:
         Returns:
             解析后的条目列表
         """
+        self.last_stats = {}
+
         # 先尝试检测 JSON Feed
         if self._is_json_feed(content):
             return self._parse_json_feed(content, feed_url)
@@ -74,6 +82,12 @@ class RSSParser:
             if item:
                 items.append(item)
 
+        self.last_stats = {
+            "format": "rss",
+            "raw_entries": len(feed.entries),
+            "parsed_entries": len(items),
+            "bozo": bool(feed.bozo),
+        }
         return items
 
     def _is_json_feed(self, content: str) -> bool:
@@ -113,6 +127,7 @@ class RSSParser:
 
         items_data = data.get("items", [])
         if not items_data:
+            self.last_stats = {"format": "json", "raw_entries": 0, "parsed_entries": 0, "bozo": False}
             return []
 
         items = []
@@ -121,6 +136,12 @@ class RSSParser:
             if item:
                 items.append(item)
 
+        self.last_stats = {
+            "format": "json",
+            "raw_entries": len(items_data),
+            "parsed_entries": len(items),
+            "bozo": False,
+        }
         return items
 
     def _parse_json_feed_item(self, item_data: Dict[str, Any]) -> Optional[ParsedRSSItem]:
@@ -168,6 +189,10 @@ class RSSParser:
         # GUID
         guid = item_data.get("id", "") or url
 
+        # external_url 指向原始出处；当 url 已存在且不同时记录为来源
+        external_url = item_data.get("external_url", "")
+        source_url = external_url if external_url and external_url != url else None
+
         return ParsedRSSItem(
             title=title,
             url=url,
@@ -175,6 +200,7 @@ class RSSParser:
             summary=summary or None,
             author=author,
             guid=guid,
+            source_url=source_url,
         )
 
     def _parse_iso_date(self, date_str: str) -> Optional[str]:
@@ -247,6 +273,7 @@ class RSSParser:
         summary = self._parse_summary(entry)
         author = self._parse_author(entry)
         guid = entry.get("id") or entry.get("guid", {}).get("value") or url
+        source_url, source_title = self._parse_source(entry)
 
         return ParsedRSSItem(
             title=title,
@@ -255,7 +282,20 @@ class RSSParser:
             summary=summary,
             author=author,
             guid=guid,
+            source_url=source_url,
+            source_title=source_title,
         )
+
+    def _parse_source(self, entry: Any):
+        """解析条目声明的原始出处（不覆盖条目链接）"""
+        source_url = entry.get("feedburner_origlink") or None
+        source_title = None
+        source = entry.get("source")
+        if isinstance(source, dict):
+            source_title = self._clean_text(source.get("title", "")) or None
+            if not source_url:
+                source_url = source.get("href") or source.get("url") or None
+        return source_url, source_title
 
     def _clean_text(self, text: str) -> str:
         """清理文本"""
