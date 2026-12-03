@@ -10,7 +10,7 @@ import random
 from dataclasses import dataclass
 from typing import List, Dict, Optional, Tuple
 
-import requests
+from trendradar.crawler.public_http import FEED_LIMIT, FEED_TYPES, FetchError, PublicNewsReader, environment_proxy
 
 from .parser import RSSParser
 from trendradar.storage.base import RSSItem, RSSData
@@ -65,24 +65,26 @@ class RSSFetcher:
         self.default_max_age_days = default_max_age_days
 
         self.parser = RSSParser()
-        self.session = self._create_session()
-
-    def _create_session(self) -> requests.Session:
-        """创建请求会话"""
-        session = requests.Session()
-        session.headers.update({
+        self.headers = {
             "User-Agent": "TrendRadar/2.0 RSS Reader (https://github.com/trendradar)",
             "Accept": "application/feed+json, application/json, application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
             "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-        })
+        }
+        self.reader = PublicNewsReader(proxy=self.proxy_url if self.use_proxy and self.proxy_url else None)
 
-        if self.use_proxy and self.proxy_url:
-            session.proxies = {
-                "http": self.proxy_url,
-                "https": self.proxy_url,
-            }
-
-        return session
+    def _download(self, feed: RSSFeedConfig) -> str:
+        """Bounded feed download. The configured origin is operator-trusted; redirects elsewhere must be public."""
+        document = self.reader.fetch(
+            feed.url,
+            media_types=FEED_TYPES,
+            limit=FEED_LIMIT,
+            timeout=self.timeout,
+            headers=self.headers,
+            trusted_origin=feed.url,
+            # Without a configured RSS proxy, keep honoring HTTP(S)_PROXY/NO_PROXY as before.
+            proxy=None if self.reader.proxy else environment_proxy(feed.url),
+        )
+        return document.text()
 
     def fetch_feed(self, feed: RSSFeedConfig) -> Tuple[List[RSSItem], Optional[str]]:
         """
@@ -98,27 +100,14 @@ class RSSFetcher:
             # 瞬时请求故障只额外尝试一次，不增加等待。
             for attempt in range(2):
                 try:
-                    response = self.session.get(feed.url, timeout=self.timeout)
-                    response.raise_for_status()
+                    content = self._download(feed)
                     break
-                except requests.RequestException as e:
-                    error_response = e.response
-                    retryable = isinstance(e, (requests.Timeout, requests.ConnectionError)) and not isinstance(
-                        e, requests.exceptions.SSLError
-                    )
-                    if isinstance(e, requests.HTTPError):
-                        retryable = error_response is not None and error_response.status_code in {
-                            408, 500, 502, 503, 504
-                        }
-                    # 不提前重试带服务端等待指令的失败响应。
-                    if (
-                        not retryable
-                        or attempt == 1
-                        or (error_response is not None and "Retry-After" in error_response.headers)
-                    ):
+                except FetchError as e:
+                    # FetchError.retry is false for TLS failures and for responses with Retry-After.
+                    if not e.retry or attempt == 1:
                         raise
 
-            parsed_items = self.parser.parse(response.text, feed.url)
+            parsed_items = self.parser.parse(content, feed.url)
 
             # 限制条目数量（0=不限制）
             if feed.max_items > 0:
@@ -151,13 +140,8 @@ class RSSFetcher:
             print(f"[RSS] {feed.name}: Fetched {len(items)} items")
             return items, None
 
-        except requests.Timeout:
-            error = f"Request timed out ({self.timeout}s)"
-            print(f"[RSS] {feed.name}: {error}")
-            return [], error
-
-        except requests.RequestException as e:
-            error = f"Request failed: {e}"
+        except FetchError as e:
+            error = f"Request timed out ({self.timeout}s)" if e.code == "TIMEOUT" else f"Request failed: {e}"
             print(f"[RSS] {feed.name}: {error}")
             return [], error
 

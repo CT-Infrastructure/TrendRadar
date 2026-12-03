@@ -12,6 +12,10 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
 from trendradar.ai.client import AIClient
 from trendradar.ai.prompt_loader import load_prompt_template
+from trendradar.source_trust import isolate_messages, screen_source
+
+# A title longer than this is not ordinary news; it is withheld from the model, not truncated.
+MAX_TITLE_CHARS = 2000
 
 
 def _coerce_analysis_text(value: Any) -> str:
@@ -95,6 +99,9 @@ class AIAnalyzer:
         self.analysis_config = analysis_config
         self.get_time_func = get_time_func
         self.debug = debug
+        # Optional advisory classifier (e.g. a Jev client). Deterministic screening always applies.
+        self.trust_client = None
+        self.quarantined = 0
 
         # 创建 AI 客户端（基于 LiteLLM）
         self.client = AIClient(ai_config)
@@ -166,6 +173,7 @@ class AIAnalyzer:
             )
 
         # 准备新闻内容并获取统计数据
+        self.quarantined = 0
         prepared = self._prepare_news_content(stats, rss_stats)
         total_news = prepared.hotlist_total + prepared.rss_total
 
@@ -197,8 +205,6 @@ class AIAnalyzer:
         user_prompt = user_prompt.replace("{rss_count}", str(prepared.rss_total))
         user_prompt = user_prompt.replace("{platforms}", ", ".join(platforms) if platforms else "Multiple sources")
         user_prompt = user_prompt.replace("{keywords}", ", ".join(keywords[:20]) if keywords else "None")
-        user_prompt = user_prompt.replace("{news_content}", prepared.news_content)
-        user_prompt = user_prompt.replace("{rss_content}", prepared.rss_content)
         user_prompt = user_prompt.replace("{language}", self.language)
 
         # 构建独立展示区内容
@@ -206,7 +212,19 @@ class AIAnalyzer:
         standalone_count = 0
         if self.include_standalone and standalone_data:
             standalone_content, standalone_count = self._prepare_standalone_content(standalone_data)
-        user_prompt = user_prompt.replace("{standalone_content}", standalone_content)
+
+        # Source text never enters the instruction message. Placeholders point at the separate,
+        # quoted data message, so a title cannot impersonate template or system instructions.
+        sources = {}
+        for placeholder, key, content in (("{news_content}", "hotlist", prepared.news_content),
+                                          ("{rss_content}", "rss", prepared.rss_content),
+                                          ("{standalone_content}", "standalone", standalone_content)):
+            if content:
+                sources[key] = content
+            reference = f"[Quoted source data: see sources.{key} in the data message]" if content else ""
+            user_prompt = user_prompt.replace(placeholder, reference)
+        if self.quarantined:
+            print(f"[AI] Withheld {self.quarantined} source titles under the untrusted-source policy")
 
         if self.debug:
             print("\n" + "=" * 80)
@@ -217,11 +235,13 @@ class AIAnalyzer:
                 print(self.system_prompt)
             print("\n--- User Prompt ---")
             print(user_prompt)
+            print("\n--- Quoted Source Data ---")
+            print(json.dumps(sources, ensure_ascii=False, indent=2))
             print("=" * 80 + "\n")
 
         # 调用 AI API（使用 LiteLLM）
         try:
-            response = self._call_ai(user_prompt)
+            response = self._call_ai(user_prompt, sources)
             result = self._parse_response(response)
 
             # JSON 解析失败时的重试兜底（仅重试一次）
@@ -293,7 +313,7 @@ class AIAnalyzer:
                     for t in titles:
                         if not isinstance(t, dict):
                             continue
-                        title = t.get("title", "")
+                        title = self._screen_title(t.get("title", ""))
                         if not title:
                             continue
 
@@ -350,7 +370,7 @@ class AIAnalyzer:
                     for t in titles:
                         if not isinstance(t, dict):
                             continue
-                        title = t.get("title", "")
+                        title = self._screen_title(t.get("title", ""))
                         if not title:
                             continue
 
@@ -387,14 +407,18 @@ class AIAnalyzer:
             rss_analyzed=rss_count,
         )
 
-    def _call_ai(self, user_prompt: str) -> str:
-        """调用 AI API（使用 LiteLLM）"""
-        messages = []
-        if self.system_prompt:
-            messages.append({"role": "system", "content": self.system_prompt})
-        messages.append({"role": "user", "content": user_prompt})
+    def _call_ai(self, user_prompt: str, sources: Optional[Dict[str, str]] = None) -> str:
+        """调用 AI API（使用 LiteLLM）。来源数据作为独立的、带引用标记的消息发送。"""
+        return self.client.chat(isolate_messages(self.system_prompt, user_prompt, sources or {}))
 
-        return self.client.chat(messages)
+    def _screen_title(self, title: Any) -> Optional[str]:
+        """Return visible title text, or None when deterministic policy withholds it."""
+        screened = screen_source(title if isinstance(title, str) else "", max_chars=MAX_TITLE_CHARS,
+                                 client=self.trust_client)
+        if screened.reason:
+            self.quarantined += 1
+            return None
+        return screened.text or None
 
     def _retry_fix_json(self, original_response: str, error_msg: str) -> Optional[AIAnalysisResult]:
         """
@@ -507,7 +531,7 @@ class AIAnalyzer:
 
             lines.append(f"### [{platform_name}]")
             for item in items:
-                title = item.get("title", "")
+                title = self._screen_title(item.get("title", ""))
                 if not title:
                     continue
 
@@ -553,7 +577,7 @@ class AIAnalyzer:
 
             lines.append(f"### [{feed_name}]")
             for item in items:
-                title = item.get("title", "")
+                title = self._screen_title(item.get("title", ""))
                 if not title:
                     continue
 
