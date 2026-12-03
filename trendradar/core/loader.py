@@ -14,7 +14,6 @@ import yaml
 
 from .config import parse_multi_account_config, validate_paired_configs
 from .jev_config import JevSettings
-from .significance_config import SignificanceSettings
 from trendradar.utils.time import DEFAULT_TIMEZONE
 
 
@@ -395,6 +394,13 @@ def _load_storage_config(config_data: Dict) -> Dict:
     }
 
 
+def _load_significance_config(config_data: Dict) -> Dict:
+    """Observe-only news significance scoring (JV-06). Validated; off by default."""
+    from .significance_config import SignificanceSettings
+
+    return asdict(SignificanceSettings.from_mapping(config_data.get("significance")))
+
+
 def _load_webhook_config(config_data: Dict) -> Dict:
     """加载 Webhook 配置"""
     notification = config_data.get("notification", {})
@@ -582,7 +588,6 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
     # AI 模型共享配置
     config["AI"] = _load_ai_config(config_data)
     config["JEV"] = asdict(JevSettings.from_mapping(config_data.get("jev")))
-    config["SIGNIFICANCE"] = asdict(SignificanceSettings.from_mapping(config_data.get("significance")))
 
     # AI 分析配置
     config["AI_ANALYSIS"] = _load_ai_analysis_config(config_data)
@@ -595,6 +600,9 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
 
     # 筛选策略配置
     config["FILTER"] = _load_filter_config(config_data)
+
+    # News significance scoring (observe only)
+    config["SIGNIFICANCE"] = _load_significance_config(config_data)
 
     # 推送内容显示配置
     config["DISPLAY"] = _load_display_config(config_data)
