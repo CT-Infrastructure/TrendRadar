@@ -21,6 +21,7 @@ from trendradar.ai.jev_client import (
 POLICY_VERSION = "headline-shadow-1"
 PURPOSE = "headline_classification_shadow"
 OTHER_LABEL = "other"
+ABSTAIN_LABEL = "unsure"
 TAG_LABEL_PREFIX = "tag_"
 NEWSWORTHINESS = ("routine", "noteworthy", "major", "urgent")
 TIE_EPSILON = 1e-9
@@ -168,12 +169,13 @@ class JevShadowClassifier:
             criteria[label] = f"{name}: {description}" if description else name
             label_to_tag[label] = tag
         criteria[OTHER_LABEL] = "None of the listed topics applies, including advertorials and clickbait without a matching topic."
+        criteria[ABSTAIN_LABEL] = "The headline has insufficient context to choose a topic."
         questions: dict = {
             "relevant": NoulQuestion(
                 "Probability that this headline is relevant to the reader interests." + _INSTRUCTIONS_GUARD),
             "category": ChoiceQuestion(
-                "Select the single best-matching topic for the headline, or 'other' if none applies." + _INSTRUCTIONS_GUARD,
-                criteria),
+                "Select the single best-matching topic, other if none applies, or unsure when there is insufficient context." + _INSTRUCTIONS_GUARD,
+                criteria, abstain_label=ABSTAIN_LABEL),
         }
         if self._include_importance:
             questions["importance"] = ScoreQuestion(
