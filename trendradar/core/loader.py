@@ -394,6 +394,13 @@ def _load_storage_config(config_data: Dict) -> Dict:
     }
 
 
+def _load_significance_config(config_data: Dict) -> Dict:
+    """Observe-only news significance scoring (JV-06). Validated; off by default."""
+    from .significance_config import SignificanceSettings
+
+    return asdict(SignificanceSettings.from_mapping(config_data.get("significance")))
+
+
 def _load_webhook_config(config_data: Dict) -> Dict:
     """加载 Webhook 配置"""
     notification = config_data.get("notification", {})
@@ -593,6 +600,9 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
 
     # 筛选策略配置
     config["FILTER"] = _load_filter_config(config_data)
+
+    # News significance scoring (observe only)
+    config["SIGNIFICANCE"] = _load_significance_config(config_data)
 
     # 推送内容显示配置
     config["DISPLAY"] = _load_display_config(config_data)

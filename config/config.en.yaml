@@ -365,6 +365,19 @@ jev:
   failure_policy: "fallback"    # fallback or abstain
 
 
+# Optional news significance scoring (JV-06). Observe only: it records Jev
+# significance levels for review and never changes ranking, reports or
+# notifications. It runs only when jev.enabled is true and jev.mode is shadow
+# or hybrid, and it shares jev.request_budget. Guide: docs/jev-significance.md.
+significance:
+  enabled: false
+  mode: "observe"               # the only supported mode
+  max_items: 10                 # articles scored per run, in report order
+  min_corroborating_sources: 2  # distinct sources before a major/urgent story counts as corroborated
+  review_threshold: null        # Noul elevated-review threshold; null skips the question (uncalibrated)
+  ttl_seconds: 86400            # reuse successful scores from the decision ledger for this long
+
+
 # ===============================================================
 # 8. AI Model Configuration (shared by ai_analysis / ai_translation / ai_filter)
 # ===============================================================
