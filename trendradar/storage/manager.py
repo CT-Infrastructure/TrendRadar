@@ -6,10 +6,18 @@
 """
 
 import os
-from typing import Optional
+import time
+from threading import Lock
+from typing import TYPE_CHECKING, Callable, Optional
+from weakref import WeakValueDictionary
 
 from trendradar.storage.base import StorageBackend, NewsData, RSSData
 from trendradar.utils.time import DEFAULT_TIMEZONE
+
+if TYPE_CHECKING:
+    from trendradar.ai.jev_decisions import JevDecision, JevDecisionKey, JevDecisionRecord
+
+DEFAULT_JEV_TTL_SECONDS = 24 * 60 * 60
 
 
 # 存储管理器单例
@@ -68,6 +76,8 @@ class StorageManager:
 
         self._backend: Optional[StorageBackend] = None
         self._remote_backend: Optional[StorageBackend] = None
+        self._jev_in_flight = WeakValueDictionary()
+        self._jev_lock_guard = Lock()
 
     @staticmethod
     def is_github_actions() -> bool:
@@ -298,6 +308,51 @@ class StorageManager:
     def end_batch(self):
         """结束批量模式（统一上传脏数据库）"""
         self.get_backend().end_batch()
+
+    def get_jev_decision_history(self, key: "JevDecisionKey", *, limit=None) -> list["JevDecisionRecord"]:
+        return self.get_backend().get_jev_decision_history(key, limit=limit)
+
+    def get_cached_jev_decision(self, key: "JevDecisionKey",
+                                *, ttl_seconds: int = DEFAULT_JEV_TTL_SECONDS) -> Optional["JevDecision"]:
+        from trendradar.ai.jev_decisions import validate_ttl
+
+        validate_ttl(ttl_seconds)
+        latest = self.get_jev_decision_history(key, limit=1)
+        if latest and latest[0].reusable_at(time.time(), ttl_seconds):
+            return latest[0].decision
+        return None
+
+    def save_jev_decision(self, key: "JevDecisionKey", decision: "JevDecision",
+                          *, ttl_seconds: int = DEFAULT_JEV_TTL_SECONDS) -> None:
+        from trendradar.ai.jev_decisions import JevDecisionRecord
+
+        record = JevDecisionRecord.create(key, decision, time.time(), ttl_seconds)
+        self.get_backend().save_jev_decision(record)
+
+    def get_or_compute_jev_decision(self, key: "JevDecisionKey", classify: Callable[[], "JevDecision"],
+                                    *, ttl_seconds: int = DEFAULT_JEV_TTL_SECONDS) -> "JevDecision":
+        """Resolve one article. Equal keys share an in-flight call in this manager."""
+        from trendradar.ai.jev_decisions import JevDecision
+
+        with self._jev_lock_guard:
+            self.get_backend()
+            lock = self._jev_in_flight.setdefault(key, Lock())
+        with lock:
+            cached = self.get_cached_jev_decision(key, ttl_seconds=ttl_seconds)
+            if cached is not None:
+                return cached
+            try:
+                decision = classify()
+                if not isinstance(decision, JevDecision):
+                    raise ValueError("classifier must return a JevDecision")
+            except (TypeError, ValueError):
+                decision = JevDecision.from_adapter_failure("invalid_response")
+            except TimeoutError:
+                decision = JevDecision.from_adapter_failure("timeout")
+            except Exception:
+                decision = JevDecision.from_adapter_failure("classification_error")
+            self.save_jev_decision(key, decision, ttl_seconds=ttl_seconds)
+            return decision
 
     def get_active_ai_filter_tags(self, date=None, interests_file="ai_interests.txt"):
         """获取指定兴趣文件的 active 标签"""
