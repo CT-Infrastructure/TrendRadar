@@ -282,8 +282,8 @@ class ShadowClassifierTests(unittest.TestCase):
         self.assertIsInstance(questions["relevant"], NoulQuestion)
         self.assertIsInstance(questions["category"], ChoiceQuestion)
         self.assertIsInstance(questions["importance"], ScoreQuestion)
-        self.assertEqual(list(questions["category"].criteria), ["tag_11", "tag_12", "tag_13", OTHER_LABEL])
-        self.assertIsNone(questions["category"].abstain_label)
+        self.assertEqual(list(questions["category"].criteria), ["tag_11", "tag_12", "tag_13", OTHER_LABEL, "unsure"])
+        self.assertEqual(questions["category"].abstain_label, "unsure")
         self.assertEqual({k: v["id"] for k, v in labels.items()}, {"tag_11": 11, "tag_12": 12, "tag_13": 13})
         self.assertNotIn("importance", JevShadowClassifier(FakeClient(), InMemoryShadowRecorder(),
                                                            include_importance=False).build_questions(TAGS)[0])
@@ -354,14 +354,20 @@ class ShadowClassifierTests(unittest.TestCase):
 
     def test_real_client_in_shadow_mode_with_mock_transport_and_budget(self):
         transport = Mock()
-        transport.request.side_effect = lambda payload, timeout: {"status": "success", "answers": {
+        success = {"status": "success", "answers": {
             "relevant": {"kind": "noul", "value": .7},
             "category": {"kind": "choice", "value": "tag_11", "confidence": .6,
-                         "probabilities": {"tag_11": .6, "tag_12": .2, "tag_13": .1, OTHER_LABEL: .1}},
+                         "probabilities": {"tag_11": .6, "tag_12": .2, "tag_13": .1, OTHER_LABEL: .1, "unsure": 0.0}},
             "importance": {"kind": "score", "value": 3, "confidence": .5,
                            "legend": {"0": "routine", "1": "noteworthy", "2": "major", "3": "urgent"},
                            "probabilities": {"0": .1, "1": .1, "2": .3, "3": .5}},
         }}
+        uncertain = copy.deepcopy(success)
+        uncertain["answers"]["category"].update(
+            value="unsure", confidence=.8,
+            probabilities={"tag_11": .05, "tag_12": .05, "tag_13": .05, OTHER_LABEL: .05, "unsure": .8},
+        )
+        transport.request.side_effect = [success, uncertain]
         settings = JevSettings(enabled=True, mode="shadow", request_budget=2, max_retries=0)
         client = JevClient(settings, transport=transport, key_available=lambda: True)
         recorder = InMemoryShadowRecorder()
@@ -369,7 +375,7 @@ class ShadowClassifierTests(unittest.TestCase):
                                                        interests_content="AI", context=CONTEXT)
         got = [(o.outcome, o.adapter_action, o.category_tag_id, o.newsworthiness, o.error_code)
                for o in recorder.observations]
-        self.assertEqual(got, [("success", "fallback", 11, "urgent", None)] * 2
+        self.assertEqual(got, [("success", "fallback", 11, "urgent", None), ("abstain", "fallback", None, None, None)]
                          + [("failed", "fallback", None, None, "budget_exhausted")])
         self.assertEqual(transport.request.call_count, 2)
 
