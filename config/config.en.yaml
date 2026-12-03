@@ -221,6 +221,19 @@ ai_filter:
   jev_shadow: false
   jev_shadow_importance: true             # also ask for a newsworthiness Score in the same call
 
+  # Confidence-aware Jev hybrid filtering (off by default; see docs/jev-decision-client.md).
+  # Jev decisions are applied only when ALL of these hold: rollback is false, rollout is
+  # canary or active, jev.enabled is true with jev.mode hybrid, and both acceptance
+  # thresholds are set to measured values. Everything else uses the existing classifier.
+  # No calibrated thresholds exist yet: keep them null until benchmark results are approved.
+  jev_hybrid:
+    rollout: "off"                        # off, shadow (observe only), canary or active
+    canary_percent: 0                     # share of headlines (0-100) eligible in canary
+    rollback: false                       # true = existing path, whatever else is set
+    relevance_threshold: null             # min Jev relevance to accept a topic match
+    tag_confidence_threshold: null        # min Jev topic confidence to accept a match
+    rejection_threshold: null             # max Jev relevance to accept "no match"; null = always re-check
+
 
 # ===============================================================
 # 5. Push Content Control

@@ -511,7 +511,10 @@ class AppContext:
 
     def _get_ai_filter_pipeline(self) -> "AIFilterPipeline":
         storage = self.get_storage_manager()
-        if self.jev_shadow_recorder is None and self.config.get("AI_FILTER", {}).get("JEV_SHADOW") is True:
+        filter_config = self.config.get("AI_FILTER", {})
+        wants_jev = (filter_config.get("JEV_SHADOW") is True
+                     or (filter_config.get("JEV_HYBRID") or {}).get("rollout", "off") != "off")
+        if self.jev_shadow_recorder is None and wants_jev:
             self.jev_shadow_recorder = self._default_jev_shadow_recorder(storage)
         return AIFilterPipeline(
             config=self.config,
