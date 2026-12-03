@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [[package]]
@@ -2000,6 +2000,7 @@ version = "6.11.0"
 source = { editable = "." }
 dependencies = [
     { name = "boto3" },
+    { name = "certifi" },
     { name = "fastmcp" },
     { name = "feedparser" },
     { name = "json-repair" },
@@ -2008,12 +2009,14 @@ dependencies = [
     { name = "pyyaml" },
     { name = "requests" },
     { name = "tenacity" },
+    { name = "urllib3" },
     { name = "websockets" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "boto3", specifier = "==1.42.76" },
+    { name = "certifi", specifier = "==2025.10.5" },
     { name = "fastmcp", specifier = "==2.12.5" },
     { name = "feedparser", specifier = "==6.0.12" },
     { name = "json-repair", specifier = "==0.58.6" },
@@ -2022,6 +2025,7 @@ requires-dist = [
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "requests", specifier = "==2.33.0" },
     { name = "tenacity", specifier = "==8.5.0" },
+    { name = "urllib3", specifier = "==2.5.0" },
     { name = "websockets", specifier = "==13.1" },
 ]
 

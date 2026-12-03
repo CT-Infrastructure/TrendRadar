@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import requests
+from trendradar.crawler.public_http import FetchError
 
 from trendradar.crawler.rss.fetcher import RSSFeedConfig, RSSFetcher
 from trendradar.crawler.rss.parser import RSSParser
@@ -388,13 +388,11 @@ FEED_A = rss(item_xml(1) + item_xml(2) + item_xml(3, extra='<source url="https:/
 FEED_B = rss(item_xml(1) + item_xml(9, url="https://b.test/9"))
 
 
-def fake_get(url, timeout=None):
-    if url.endswith("/broken"):
-        raise requests.ConnectionError("offline fixture")
-    resp = MagicMock()
-    resp.text = {"https://a.test/feed": FEED_A, "https://b.test/feed": FEED_B}[url]
-    resp.raise_for_status.return_value = None
-    return resp
+def fake_download(feed):
+    """Stub for the bounded feed reader seam (RSSFetcher._download); no socket is opened."""
+    if feed.url.endswith("/broken"):
+        raise FetchError("offline fixture")
+    return {"https://a.test/feed": FEED_A, "https://b.test/feed": FEED_B}[feed.url]
 
 
 class FetcherIntegrationTests(TempCacheMixin, unittest.TestCase):
@@ -406,7 +404,7 @@ class FetcherIntegrationTests(TempCacheMixin, unittest.TestCase):
 
     def run_fetch(self, **kwargs):
         fetcher = RSSFetcher(feeds=list(self.FEEDS), request_interval=0, **kwargs)
-        fetcher.session.get = MagicMock(side_effect=fake_get)
+        fetcher._download = MagicMock(side_effect=fake_download)
         fixed = datetime(2026, 12, 1, 20, 0, tzinfo=timezone(timedelta(hours=8)))
         with patch("trendradar.crawler.rss.fetcher.get_configured_time", return_value=fixed), \
                 patch("trendradar.crawler.rss.fetcher.time.sleep"), redirect_stdout(io.StringIO()) as out:
