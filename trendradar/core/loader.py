@@ -401,6 +401,11 @@ def _load_significance_config(config_data: Dict) -> Dict:
     return asdict(SignificanceSettings.from_mapping(config_data.get("significance")))
 
 
+def _load_notification_policy_config(config_data: Dict) -> Dict:
+    """Notification eligibility policy (JV-08). Raw mapping, parsed by trendradar.notification.policy; off by default."""
+    return dict(config_data.get("notification_policy") or {})
+
+
 def _load_webhook_config(config_data: Dict) -> Dict:
     """加载 Webhook 配置"""
     notification = config_data.get("notification", {})
@@ -603,6 +608,9 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
 
     # News significance scoring (observe only)
     config["SIGNIFICANCE"] = _load_significance_config(config_data)
+
+    # Notification eligibility policy (JV-08; off by default)
+    config["NOTIFICATION_POLICY"] = _load_notification_policy_config(config_data)
 
     # 推送内容显示配置
     config["DISPLAY"] = _load_display_config(config_data)
