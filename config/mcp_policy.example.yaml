@@ -1,0 +1,30 @@
+# Example MCP tool policy. Inert until copied to config/mcp_policy.yaml or named by
+# TRENDRADAR_MCP_POLICY_FILE. See docs/mcp-tool-policy.md.
+# Only the operator should be able to write this file and the approval directory.
+version: 1
+guardrails: true          # Gate trigger_crawl, sync_from_remote and send_notification
+recommendation: true      # Register the advisory recommend_news_tool
+approvers: [operator]     # Names accepted on approval records
+approval_directory: .mcp-approvals   # Relative to the project root; keep it owner-only
+approval_max_ttl_seconds: 900
+review_abstain_threshold: 0.5        # A Jev review noul at or above this makes a recommendation abstain
+min_confidence: 0.5
+audit_log: null           # e.g. .mcp-approvals/audit.jsonl (metadata only, no message bodies)
+tools:
+  send_notification:
+    allowed: false        # Default deny; set true and list channels to permit
+    require_approval: true
+    transports: [stdio]
+    channels: []          # Destination allowlist of channel IDs, e.g. [ntfy]
+    max_message_chars: 4000
+  trigger_crawl:
+    allowed: false
+    require_approval: true
+    transports: [stdio]
+    platforms: null       # null: any configured platform; or a list such as [zhihu]
+    allow_save_to_local: false
+  sync_from_remote:
+    allowed: false
+    require_approval: true
+    transports: [stdio]
+    max_days: 7
