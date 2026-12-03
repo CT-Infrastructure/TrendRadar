@@ -36,10 +36,47 @@ _policy_state = {}
 def _get_guard(project_root: Optional[str] = None, transport: Optional[str] = None) -> SideEffectGuard:
     """Get or create the side-effect guard from operator policy (never from tool input)."""
     if 'guard' not in _policy_state:
+        _policy_state['project_root'] = project_root
         _policy_state['guard'] = SideEffectGuard(load_policy(project_root), transport=transport or 'stdio')
     elif transport:
         _policy_state['guard'].transport = transport
     return _policy_state['guard']
+
+
+def _make_jev_client(settings):
+    """Construct #23's bounded client (budget, concurrency, deadline, circuit). Test seam."""
+    from trendradar.ai.jev_client import JevClient
+    return JevClient(settings)
+
+
+def _build_jev_client(project_root: Optional[str]):
+    """Read the top-level jev section of config/config.yaml; None unless it is active and valid."""
+    from pathlib import Path
+    import sys
+    import yaml
+    from trendradar.core.jev_config import JevSettings
+    root = Path(project_root) if project_root else Path.cwd()
+    try:
+        raw = yaml.safe_load((root / "config" / "config.yaml").read_text(encoding="utf-8"))
+        settings = JevSettings.from_mapping(raw.get("jev") if isinstance(raw, dict) else None)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError, ValueError, TypeError) as error:
+        print(f"[mcp-policy] Jev review disabled: {type(error).__name__}: {error}", file=sys.stderr)
+        return None
+    if not settings.active:
+        return None
+    return _make_jev_client(settings)
+
+
+def _get_decision_client():
+    """Lazily build the review client on first use, only if the operator opted in twice:
+    policy jev_review: true and an active jev section. Otherwise recommendations stay deterministic."""
+    if 'decision_client' not in _policy_state:
+        policy = _get_guard().policy
+        client = None
+        if policy.recommendation and policy.jev_review and not policy.failed_closed:
+            client = _build_jev_client(_policy_state.get('project_root'))
+        _policy_state['decision_client'] = client
+    return _policy_state['decision_client']
 
 
 def _deny_side_effect(tool: str, arguments: Dict) -> Optional[str]:
@@ -1038,7 +1075,7 @@ async def recommend_news_tool(
     try:
         result = await asyncio.to_thread(
             recommend, request, candidate_tools,
-            policy=guard.policy, decision_client=_policy_state.get('decision_client'),
+            policy=guard.policy, decision_client=_get_decision_client(),
         )
         payload = result.to_dict()
     except RecommendationError as e:
@@ -1075,6 +1112,7 @@ def run_server(
     # Initialize tool instances
     _get_tools(project_root)
     _policy_state.pop('guard', None)
+    _policy_state.pop('decision_client', None)
     guard = _get_guard(project_root, transport)
     recommendation_enabled = _register_optional_tools(guard)
 
@@ -1159,7 +1197,9 @@ def run_server(
             print(f"    {guard.policy.error}")
         else:
             print(f"  Tool policy: guardrails {'on' if guard.policy.guardrails else 'off'}, "
-                  f"recommendation {'on' if recommendation_enabled else 'off'}")
+                  f"recommendation {'on' if recommendation_enabled else 'off'}"
+                  + (", Jev review requested (built on first use if jev is active)"
+                     if recommendation_enabled and guard.policy.jev_review else ""))
     print("=" * 60)
     print()
 

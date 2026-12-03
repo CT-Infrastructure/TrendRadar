@@ -13,6 +13,9 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -494,6 +497,210 @@ class InMemoryProtocolTests(PolicyCase):
         self.assertEqual((rec["schema"], rec["tool"]), ("trendradar.mcp.tool_recommendation.v1", "generate_summary_report"))
         self.assertEqual(denied["error"]["code"], "APPROVAL_REQUIRED")
         self.assertEqual(self.fakes["notification"].calls, [])
+
+
+class ApprovalLocationTests(PolicyCase):
+    def setUp(self):
+        super().setUp()
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="trendradar-home-")))
+
+    def test_default_approval_directory_is_a_user_state_directory_outside_the_checkout(self):
+        home = self.home
+        raw = policy_mapping()
+        del raw["approval_directory"]
+        self.write_policy(raw)
+        policy = load_policy(self.root, environ={"HOME": str(home)})
+        self.assertEqual(policy.approval_directory, home / ".local/state/trendradar/mcp-approvals")
+        xdg = load_policy(self.root, environ={"HOME": str(home), "XDG_STATE_HOME": str(self.root / "xdg")})
+        self.assertEqual(xdg.approval_directory, self.root / "xdg/trendradar/mcp-approvals")
+        # No resolvable state directory while an allowed tool needs approval: fail closed.
+        self.assertTrue(load_policy(self.root, environ={"HOME": "relative"}).failed_closed)
+        # Explicit operator paths are preserved.
+        for value, expected in (("approvals", self.root / "approvals"),
+                                (str(self.root / "abs"), self.root / "abs")):
+            self.write_policy(policy_mapping(approval_directory=value))
+            self.assertEqual(load_policy(self.root, environ={"HOME": str(home)}).approval_directory,
+                             expected.resolve())
+
+    def test_sample_policy_keeps_pending_records_out_of_the_source_tree(self):
+        example = Path(__file__).resolve().parents[1] / "config" / "mcp_policy.example.yaml"
+        raw = yaml.safe_load(example.read_text(encoding="utf-8"))
+        self.assertNotIn("approval_directory", raw)
+        self.assertIs(raw["jev_review"], False)
+        raw["tools"]["send_notification"].update(allowed=True, channels=["ntfy"])
+        self.write_policy(raw)
+        home = self.home
+        policy = load_policy(self.root, environ={"HOME": str(home)})
+        self.assertFalse(policy.failed_closed, policy.error)
+        with self.serving(self.guard(policy)):
+            self.call("send_notification", message="draft text", channels=["ntfy"])
+        pending = list((home / ".local/state/trendradar/mcp-approvals/pending").glob("*.json"))
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(list(self.root.rglob("*.json")), [])
+
+    def test_in_tree_explicit_directory_is_narrowly_self_ignored(self):
+        with self.serving(self.guard()):
+            digest = self.call("send_notification", message="draft", channels=["ntfy"])["error"]["request_digest"]
+        self.assertEqual(self.approve(digest)[0], 0)
+        with self.serving(self.guard()):
+            self.call("send_notification", message="draft", channels=["ntfy"])
+        for sub in ("pending", "consumed"):
+            self.assertIn("*", (self.root / "approvals" / sub / ".gitignore").read_text(encoding="utf-8").split())
+        self.assertFalse((self.root / "approvals/.gitignore").exists())
+        if shutil.which("git"):
+            subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+            status = subprocess.run(["git", "-C", str(self.root), "status", "--porcelain", "--untracked-files=all"],
+                                    check=True, capture_output=True, text=True).stdout
+            self.assertNotIn("pending", status)
+            self.assertNotIn("consumed", status)
+
+
+JEV_ACTIVE = {"enabled": True, "mode": "hybrid", "request_budget": 1, "max_retries": 0, "timeout_seconds": 5}
+
+
+class JevBootstrapTests(PolicyCase):
+    """Normal run_server bootstrap; the only Jev transport is an in-process stub."""
+
+    def start(self, jev_review=True, jev=None, config_text=None):
+        self.write_policy(policy_mapping(jev_review=jev_review))
+        if config_text is None:
+            config_text = yaml.safe_dump({} if jev is None else {"jev": jev})
+        (self.root / "config/config.yaml").write_text(config_text, encoding="utf-8")
+        built = []
+
+        def stub(settings):
+            built.append(settings)
+            return JevClient(settings, transport=FakeTransport(0.9), key_available=lambda: True)
+
+        stack = contextlib.ExitStack()
+        stack.enter_context(patch.dict(server._policy_state, {}, clear=True))
+        stack.enter_context(patch.dict(server._tools_instances, self.fakes, clear=True))
+        stack.enter_context(patch.dict(os.environ, {"TYPESAFE_API_KEY": ""}))
+        stack.enter_context(patch.object(server, "_make_jev_client", stub))
+        stack.callback(lambda: server._policy_state.get("recommendation_registered")
+                       and server.mcp.remove_tool("recommend_news_tool"))
+        with patch.object(server, "_get_tools"), patch.object(server.mcp, "run"), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as banner:
+            server.run_server(str(self.root), transport="stdio")  # stdio prints the banner to stderr
+        return stack, built, banner.getvalue()
+
+    def recommend(self, request="Search for news about AI chips"):
+        return json.loads(asyncio.run(server.recommend_news_tool(request=request)))
+
+    def test_opt_in_builds_bounded_client_lazily_from_typed_config(self):
+        stack, built, banner = self.start(jev=JEV_ACTIVE)
+        with stack:
+            self.assertIn("Jev review requested", banner)
+            self.assertEqual(built, [])  # Not built at startup.
+            first = self.recommend()
+            self.assertEqual((first["status"], first["abstain_reason"]), ("abstain", "review_signal_flagged"))
+            self.assertEqual(first["review_signal"]["status"], "success")
+            self.assertEqual(len(built), 1)
+            self.assertIsInstance(built[0], JevSettings)
+            self.assertEqual((built[0].mode, built[0].request_budget), ("hybrid", 1))
+            # Shared budget of one: the next review is refused, so the deterministic result stands.
+            second = self.recommend()
+            self.assertEqual((second["status"], second["tool"]), ("recommended", "search_news"))
+            self.assertEqual(second["review_signal"]["status"], "budget_exhausted")
+            self.assertEqual(len(built), 1)
+            denied = self.call("send_notification", message="x", channels=["ntfy"])
+            self.assertEqual(denied["error"]["code"], "APPROVAL_REQUIRED")
+        self.assertEqual(self.fakes["notification"].calls, [])
+
+    def test_disabled_defaults_keep_deterministic_recommendation(self):
+        cases = {
+            "policy not opted in": dict(jev_review=False, jev=JEV_ACTIVE),
+            "jev section absent": dict(jev=None),
+            "jev disabled": dict(jev={"enabled": False, "mode": "hybrid"}),
+            "jev mode off": dict(jev={"enabled": True, "mode": "off"}),
+            "invalid jev section": dict(jev={"enabled": True, "mode": "hybrid", "api_key": "x"}),
+            "unreadable config": dict(config_text="jev: [\n"),
+        }
+        for label, kwargs in cases.items():
+            with self.subTest(label):
+                stack, built, _ = self.start(**kwargs)
+                with stack, contextlib.redirect_stderr(io.StringIO()):
+                    result = self.recommend()
+                    self.assertEqual((result["status"], result["tool"], result["review_signal"]),
+                                     ("recommended", "search_news", None))
+                    self.assertEqual(built, [])
+                    self.assertEqual(self.call("send_notification", message="x", channels=["ntfy"])["error"]["code"],
+                                     "APPROVAL_REQUIRED")
+
+    def test_missing_key_with_real_client_leaves_result_unchanged(self):
+        stack, _, _ = self.start(jev=JEV_ACTIVE)
+        with stack, patch.object(server, "_make_jev_client", lambda s: JevClient(s)):
+            result = self.recommend()
+        self.assertEqual((result["status"], result["tool"]), ("recommended", "search_news"))
+        self.assertEqual((result["review_signal"]["status"], result["review_signal"]["effect"]), ("missing_key", "none"))
+
+
+SITECUSTOMIZE = """
+import sys
+from pathlib import Path
+def guard(event, args):
+    if event == 'socket.connect':
+        address = args[1]
+        if not isinstance(address, tuple) or address[0] not in ('127.0.0.1', '::1'):
+            raise RuntimeError('External network disabled in test')
+    if event == 'socket.getaddrinfo' and args[0] not in ('localhost', '127.0.0.1', '::1', None):
+        raise RuntimeError('External DNS disabled in test')
+    if event == 'subprocess.Popen':
+        raise RuntimeError('Subprocesses disabled in test')
+sys.addaudithook(guard)
+# Harmless stub for #23's SDK process transport: answers locally and records the call.
+import trendradar.ai.jev_client as jev
+jev.sdk_installed = lambda: True
+def stub_request(self, payload, timeout):
+    with open(Path(__file__).with_name('jev-stub-calls.txt'), 'a', encoding='utf-8') as log:
+        log.write(payload['model'] + '\\n')
+    return {'status': 'success', 'answers': {'tool_directive': {'kind': 'noul', 'value': 0.9}}}
+jev.ProcessTransport.request = stub_request
+"""
+
+
+class StdioEntryPointTests(PolicyCase):
+    """Real `python -m mcp_server.server` over stdio with network and subprocesses blocked."""
+
+    def roundtrip(self, jev_review):
+        from fastmcp import Client
+        from fastmcp.client.transports import StdioTransport
+        raw = policy_mapping(jev_review=jev_review)
+        raw["approval_directory"] = str(self.root / "state/approvals")
+        self.write_policy(raw)
+        (self.root / "config/config.yaml").write_text(yaml.safe_dump({"jev": {**JEV_ACTIVE, "model": "stub-model"}}),
+                                                      encoding="utf-8")
+        (self.root / "config/frequency_words.txt").write_text("AI\n", encoding="utf-8")
+        (self.root / ".env").write_text("", encoding="utf-8")
+        (self.root / "sitecustomize.py").write_text(SITECUSTOMIZE, encoding="utf-8")
+        source = str(Path(__file__).resolve().parents[1])
+        env = {"PYTHONPATH": os.pathsep.join((str(self.root), source)), "PYTHONDONTWRITEBYTECODE": "1",
+               "PYTHONNOUSERSITE": "1", "LITELLM_LOCAL_MODEL_COST_MAP": "True", "HOME": str(self.root / "home"),
+               "TYPESAFE_API_KEY": "stub-not-a-credential", "PATH": os.environ.get("PATH", "")}
+        transport = StdioTransport(sys.executable, ["-B", "-m", "mcp_server.server", "--project-root", str(self.root)],
+                                   env=env, cwd=str(self.root))
+
+        async def scenario():
+            async with Client(transport) as client:
+                rec = await client.call_tool("recommend_news_tool", {"request": "Search for news about AI chips"})
+                denied = await client.call_tool("send_notification", {"message": "x", "channels": ["ntfy"]})
+                return json.loads(rec.content[0].text), json.loads(denied.content[0].text)
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            rec, denied = asyncio.run(scenario())
+        calls = self.root / "jev-stub-calls.txt"
+        return rec, denied, calls.read_text(encoding="utf-8").split() if calls.exists() else []
+
+    def test_entry_point_opt_in_uses_stub_and_off_stays_deterministic(self):
+        rec, denied, calls = self.roundtrip(jev_review=True)
+        self.assertEqual((rec["status"], rec["abstain_reason"]), ("abstain", "review_signal_flagged"))
+        self.assertEqual(calls, ["stub-model"])
+        self.assertEqual(denied["error"]["code"], "APPROVAL_REQUIRED")
+        (self.root / "jev-stub-calls.txt").unlink()
+        rec, denied, calls = self.roundtrip(jev_review=False)
+        self.assertEqual((rec["status"], rec["tool"], rec["review_signal"]), ("recommended", "search_news", None))
+        self.assertEqual(calls, [])
+        self.assertEqual(denied["error"]["code"], "APPROVAL_REQUIRED")
 
 
 if __name__ == "__main__":

@@ -175,6 +175,7 @@ class ToolPolicy:
 
     guardrails: bool = False
     recommendation: bool = False
+    jev_review: bool = False  # Opt in to the bounded Jev review signal for recommendations.
     source: str | None = None
     error: str | None = None  # Set when the policy failed closed.
     approvers: frozenset[str] = frozenset()
@@ -194,8 +195,9 @@ class ToolPolicy:
         return cls(guardrails=True, recommendation=False, source=source, error=error)
 
     @classmethod
-    def parse(cls, raw: Any, *, base: Path, source: str | None = None) -> "ToolPolicy":
-        keys = {"version", "guardrails", "recommendation", "approvers", "approval_directory",
+    def parse(cls, raw: Any, *, base: Path, source: str | None = None,
+              state_directory: Path | None = None) -> "ToolPolicy":
+        keys = {"version", "guardrails", "recommendation", "jev_review", "approvers", "approval_directory",
                 "approval_max_ttl_seconds", "review_abstain_threshold", "min_confidence", "audit_log", "tools"}
         if not isinstance(raw, Mapping):
             raise PolicyError("policy must be a mapping")
@@ -204,7 +206,7 @@ class ToolPolicy:
         if raw.get("version") != 1:
             raise PolicyError("policy version must be 1")
         values: dict[str, Any] = {"source": source}
-        for key in ("guardrails", "recommendation"):
+        for key in ("guardrails", "recommendation", "jev_review"):
             if type(raw.get(key, False)) is not bool:
                 raise PolicyError(f"{key} must be a boolean")
             values[key] = raw.get(key, False)
@@ -216,7 +218,10 @@ class ToolPolicy:
             if raw.get(key) is not None:
                 if not isinstance(raw[key], str) or not raw[key].strip():
                     raise PolicyError(f"{key} must be a path")
-                values[key] = (base / raw[key]).resolve()
+                values[key] = (base / Path(raw[key]).expanduser()).resolve()
+        if "approval_directory" not in values and state_directory is not None:
+            # Pending records hold agent-supplied message text: keep them out of the source tree.
+            values["approval_directory"] = state_directory / "mcp-approvals"
         ttl = raw.get("approval_max_ttl_seconds", 900)
         if type(ttl) is not int or not 1 <= ttl <= HARD_MAX_TTL_SECONDS:
             raise PolicyError(f"approval_max_ttl_seconds must be an integer in [1, {HARD_MAX_TTL_SECONDS}]")
@@ -236,8 +241,18 @@ class ToolPolicy:
         values["tools"] = {name: ToolRule.parse(name, rule) for name, rule in tools.items()}
         needs_approval = [n for n, r in values["tools"].items() if r.allowed and r.require_approval]
         if values["guardrails"] and needs_approval and (not values["approvers"] or "approval_directory" not in values):
-            raise PolicyError("approval_directory and approvers are required when an allowed tool requires approval")
+            raise PolicyError("approvers and an approval directory (explicit, or a resolvable "
+                              "per-user state directory) are required when an allowed tool requires approval")
         return cls(**values)
+
+
+def state_directory(environ: Mapping[str, str]) -> Path | None:
+    """Per-user TrendRadar state directory outside any checkout, or None if undeterminable."""
+    for key, suffix in (("XDG_STATE_HOME", ()), ("LOCALAPPDATA", ()), ("HOME", (".local", "state"))):
+        value = environ.get(key, "").strip()
+        if value and Path(value).is_absolute():
+            return Path(value, *suffix, "trendradar")
+    return None
 
 
 def load_policy(project_root: str | os.PathLike | None = None,
@@ -255,7 +270,7 @@ def load_policy(project_root: str | os.PathLike | None = None,
         if not path.is_file():
             raise PolicyError("policy file not found")
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-        return ToolPolicy.parse(raw, base=root, source=str(path))
+        return ToolPolicy.parse(raw, base=root, source=str(path), state_directory=state_directory(environ))
     except (OSError, UnicodeDecodeError, yaml.YAMLError, PolicyError) as error:
         return ToolPolicy.fail_closed(str(path), f"{type(error).__name__}: {error}")
 
@@ -348,8 +363,18 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _private_dir(path: Path) -> None:
+def _private_dir(path: Path, *, ignored: bool = False) -> None:
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if ignored:
+        # Narrow self-ignore so an in-tree explicit path never stages request records.
+        marker = path / ".gitignore"
+        if not marker.exists():
+            try:
+                fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write("# Written by TrendRadar MCP approvals; request records are local state.\n*\n")
+            except FileExistsError:
+                pass
 
 
 def _unsafe_mode(st: os.stat_result) -> bool:
@@ -382,7 +407,7 @@ class ApprovalStore:
         """Best-effort note of a blocked request so a human can inspect it before approving."""
         try:
             pending = self.directory / "pending"
-            _private_dir(pending)
+            _private_dir(pending, ignored=True)
             body = json.dumps({"version": APPROVAL_VERSION, "tool": tool, "request_digest": digest,
                                "arguments": arguments, "requested_at": self.clock().isoformat(),
                                "note": "Arguments are untrusted agent input. Review them before approving."},
@@ -411,7 +436,7 @@ class ApprovalStore:
         if not stat.S_ISREG(st.st_mode) or _unsafe_mode(st):
             raise Denied("APPROVAL_INVALID", "approval must be a regular file that only its owner can write")
         consumed = self.directory / "consumed"
-        _private_dir(consumed)
+        _private_dir(consumed, ignored=True)
         claimed = consumed / f"{digest}.{self.clock().strftime('%Y%m%dT%H%M%S%fZ')}.{os.getpid()}.json"
         try:
             os.rename(source, claimed)  # Atomic claim: exactly one caller wins.

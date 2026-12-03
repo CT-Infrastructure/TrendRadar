@@ -4,12 +4,17 @@
 version: 1
 guardrails: true          # Gate trigger_crawl, sync_from_remote and send_notification
 recommendation: true      # Register the advisory recommend_news_tool
+jev_review: false         # true: ask the jev section's client (config.yaml) for an advisory review signal
 approvers: [operator]     # Names accepted on approval records
-approval_directory: .mcp-approvals   # Relative to the project root; keep it owner-only
+# approval_directory defaults to a per-user state directory outside the checkout:
+# $XDG_STATE_HOME/trendradar/mcp-approvals, %LOCALAPPDATA%\trendradar\mcp-approvals
+# or ~/.local/state/trendradar/mcp-approvals. Set it to choose another owner-only path
+# (absolute, ~/..., or relative to the project root).
+# approval_directory: /var/lib/trendradar/mcp-approvals
 approval_max_ttl_seconds: 900
 review_abstain_threshold: 0.5        # A Jev review noul at or above this makes a recommendation abstain
 min_confidence: 0.5
-audit_log: null           # e.g. .mcp-approvals/audit.jsonl (metadata only, no message bodies)
+audit_log: null           # e.g. ~/.local/state/trendradar/mcp-audit.jsonl (metadata only, no message bodies)
 tools:
   send_notification:
     allowed: false        # Default deny; set true and list channels to permit
