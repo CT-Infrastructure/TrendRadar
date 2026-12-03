@@ -14,7 +14,6 @@ import yaml
 
 from .config import parse_multi_account_config, validate_paired_configs
 from .jev_config import JevSettings
-from .ai_routing_config import AIRoutingSettings
 from trendradar.utils.time import DEFAULT_TIMEZONE
 
 
@@ -279,6 +278,8 @@ def _load_ai_config(config_data: Dict) -> Dict:
 
 def _load_ai_routing_config(config_data: Dict) -> Dict:
     """加载模型路由与预算配置。关闭时不校验其余字段，保证回滚开关始终可用。"""
+    from .ai_routing_config import AIRoutingSettings
+
     raw = config_data.get("ai_routing")
     override = _get_env_bool("AI_ROUTING_ENABLED")
     enabled = override if override is not None else (isinstance(raw, dict) and raw.get("enabled") is True)
