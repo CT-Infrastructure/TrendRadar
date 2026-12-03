@@ -61,3 +61,15 @@ fingerprint and source reference. A forensic retention store needs an owner deci
   `uv.lock` pins them (urllib3 2.5.0, certifi 2025.10.5) as declared requirements of the pinned
   `requests`. Declaring them directly needs a `uv lock` run, which would also touch the lock that
   PR #23 changes.
+
+## Integration notes
+
+- RSS diagnostics (#14, PR #25) are merged into this branch. Feed downloads go through the bounded
+  reader, and #14's parser statistics and provenance are collected unchanged. The #14 fetcher test
+  stubs `RSSFetcher._download` instead of a requests session.
+- Combined with the Jev branches (#23, #24, #26, #27, #28, #29) and #13, everything merges cleanly and
+  `pyproject.toml`/`uv.lock` are exactly #23's. Test doubles in #27 (`SimulatedChatClient`) and #28
+  (`FakeLiteLLM`) parse headlines from raw prompt text, so with #11 they must expand the quoted data
+  message first. Also, #11 withholds three of #27's `injection` fixture headlines and the data
+  envelope adds prompt tokens, so #27's `expected_summary.failure.json` must be regenerated in the
+  combined tree with `scripts/jev_benchmark.py --summary-out`. The PR that merges second applies both.
