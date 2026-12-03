@@ -384,15 +384,22 @@ _PUBLIC_LABELS = {
 }
 
 
-def render_editorial_review_html(review) -> str:
-    """Show evidence-check flags and their provenance. Only called when the feature is on."""
-    data = review.to_dict()
+def render_editorial_review_html(review, *, reviewer_view: bool = False) -> str:
+    """Show evidence-check flags, reasons and source links. Only called when the feature is on.
+
+    The default is the public view used by reports and HTML email: a withheld claim shows its
+    section, reasons and sources but never its wording. reviewer_view=True quotes the withheld
+    wording and must only be requested explicitly for local reviewers.
+    """
+    data = review.to_dict(include_withheld_text=reviewer_view)
     lines = [
         f"<div><strong>{_escape_html(_REVIEW_LABELS[data['disposition']])}</strong>"
         f" &middot; fact verification: {_escape_html(data['fact_verification'])}</div>",
         f"<div>{_escape_html(data['notice'])}</div>",
-        "<div>Reviewer notes. The original wording of each flagged claim is quoted below for review. "
-        "It is not published as fact.</div>",
+        "<div>Reviewer notes. Flagged claims are quoted below for review and are not published as fact.</div>"
+        if reviewer_view else
+        "<div>The wording of withheld claims is not published. Reviewers can read it in the local "
+        "editorial review metadata.</div>",
     ]
     if data["error"]:
         lines.append(f"<div>The evidence check did not run ({_escape_html(data['error'])}). "
@@ -407,9 +414,11 @@ def render_editorial_review_html(review) -> str:
             if s["url"] else _escape_html(s["ref"])
             for s in claim["sources"]
         ) or "none"
+        wording = (_escape_html(claim["text"]) if claim["text"] is not None
+                   else f"(wording withheld; section {_escape_html(claim['section'])})")
         lines.append(
             f"<div>[{_escape_html(_REVIEW_LABELS[claim['disposition']])}; "
-            f"{_escape_html(_PUBLIC_LABELS[claim['public']])}] {_escape_html(claim['text'])}"
+            f"{_escape_html(_PUBLIC_LABELS[claim['public']])}] {wording}"
             f"<br>status: {_escape_html(claim['status'])}; reasons: {_escape_html(', '.join(claim['reasons']))};"
             f" sources: {refs}</div>"
         )
@@ -418,10 +427,11 @@ def render_editorial_review_html(review) -> str:
         mode = "applied" if flag["applied"] else "shadow, not applied"
         lines.append(f"<div>Advisory flags for {_escape_html(flag['ref'])} ({mode}): "
                      f"{_escape_html(', '.join(flag['flags']))}</div>")
+    title = "Editorial evidence check (reviewer view)" if reviewer_view else "Editorial evidence check"
     metadata = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     return f"""
                     <div class="ai-block editorial-review" data-disposition="{_escape_html(data['disposition'])}">
-                        <div class="ai-block-title">Editorial evidence check (reviewer notes)</div>
+                        <div class="ai-block-title">{title}</div>
                         <div class="ai-block-content">{''.join(lines)}</div>
                         <script type="application/json" class="editorial-review-metadata">{metadata}</script>
                     </div>"""

@@ -38,7 +38,7 @@ When the check is on, it rewrites the AI analysis sections before anything rende
 
 A probabilistic classification alone never withholds a sentence, so a legitimate but unpopular or controversial story stays visible with a label. Sentences beyond `max_claims`, and every sentence when the check fails, are labelled as unverified. When `ai_analysis.language` is Chinese, the placeholders are `［待编辑复核，暂不发布］` and `［未经核实，复核中］`. List markers, separators and supported sentences are unchanged. When the feature is off, nothing is rewritten.
 
-The original wording, reasons and source links of each flagged claim stay in `editorial_review` and in the HTML report's labelled reviewer notes. The reviewer notes are part of the generated HTML file, so an HTML email or a published page includes them. They are labelled as not published as fact.
+No public output contains the wording of a withheld claim: the summary, the review block, the embedded JSON and notifications all omit it. The public review block still shows each withheld claim's section, status, reasons and source links. The original wording stays only in the in-memory `result.editorial_review` object. A local reviewer can read it explicitly with `review.to_dict(include_withheld_text=True)` or `render_editorial_review_html(review, reviewer_view=True)`. Nothing in the normal pipeline requests either.
 
 ## Advisory source flags
 
@@ -52,7 +52,7 @@ In `hybrid` mode a successful answer above `flag_confidence` (or `high_impact_pr
 
 ## Reports
 
-The HTML report adds an "Editorial evidence check (reviewer notes)" block inside the AI analysis section. It quotes every claim that needs revision or review, how the summary shows it, its reasons and links to its matching sources. The full review is embedded as JSON in `<script type="application/json" class="editorial-review-metadata">`. Notification channels send the gated summary without the reviewer notes.
+The HTML report adds an "Editorial evidence check" block inside the AI analysis section. It lists every claim that needs revision or review, how the summary shows it, its reasons and links to its matching sources. A labelled claim is quoted, since its text is already in the summary. A withheld claim shows `(wording withheld; section …)` instead. The public review, from `to_dict()` with withheld claims as `text: null, text_withheld: true`, is embedded as JSON in `<script type="application/json" class="editorial-review-metadata">`. Notification channels send the gated summary without the review block.
 
 ## Integration points
 

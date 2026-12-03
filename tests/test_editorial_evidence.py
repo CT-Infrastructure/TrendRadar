@@ -371,12 +371,29 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Needs human review", html)
         self.assertIn("fact verification: not_performed", html)
         self.assertIn('href="https://e.example/?a=1&amp;b=2"', html)
-        self.assertNotIn("<b>collapsed", html)
+        self.assertIn("(wording withheld; section core_trends)", html)
+        self.assertNotIn("collapsed</b>", html)
+        self.assertNotIn("collapsed\\u003c/b", html)
         self.assertEqual(html.count("</script>"), 1)
         payload = html.split('class="editorial-review-metadata">')[1].split("</script>")[0]
         data = json.loads(payload)
+        self.assertEqual((data["claims"][0]["text"], data["claims"][0]["text_withheld"]), (None, True))
         self.assertEqual(data["claims"][0]["disposition"], "human_review")
         self.assertNotIn("verified", " ".join(c["status"] for c in data["claims"]))
+
+    def test_explicit_reviewer_view_quotes_withheld_wording_escaped(self):
+        from trendradar.ai.formatter import render_editorial_review_html
+        result = AIAnalysisResult(success=True, core_trends="Examplecorp </script><b>collapsed</b> overnight.")
+        sources, _ = sources_from_report([{"titles": [item("Examplecorp collapsed overnight")]}], None, ON)
+        review = review_analysis(result, sources, ON)
+        self.assertIsNone(review.to_dict()["claims"][0]["text"])
+        self.assertIn("collapsed</b>", review.to_dict(include_withheld_text=True)["claims"][0]["text"])
+        html = render_editorial_review_html(review, reviewer_view=True)
+        self.assertIn("Editorial evidence check (reviewer view)", html)
+        self.assertIn("Examplecorp &lt;/script&gt;&lt;b&gt;collapsed&lt;/b&gt; overnight.", html)
+        self.assertEqual(html.count("</script>"), 1)
+        payload = html.split('class="editorial-review-metadata">')[1].split("</script>")[0]
+        self.assertIn("collapsed</b>", json.loads(payload)["claims"][0]["text"])
 
     def test_failed_check_is_rendered_as_unreviewed(self):
         result = AIAnalysisResult(success=True, core_trends="Trend.", editorial_review=EditorialReview.failed("evidence_check_error"))
@@ -467,12 +484,19 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(sent_on.count("[Withheld pending editorial review]"), 2)
         self.assertNotIn("fraud charges", sent_on)
         self.assertNotIn("rises 40%", sent_on)
-        summary_html, reviewer_html = html_on.split("Editorial evidence check (reviewer notes)")
-        self.assertNotIn("fraud charges", summary_html)
-        self.assertIn("[Withheld pending editorial review]", summary_html)
-        self.assertIn("withheld from summary] Examplecorp files for bankruptcy after fraud charges.", reviewer_html)
-        self.assertIn('href="https://city.example/b"', reviewer_html)
-        self.assertIn("It is not published as fact.", reviewer_html)
+        # The complete public HTML, including its review block and embedded metadata, carries no
+        # withheld wording, only flags, reasons and source links.
+        for leak in ("fraud charges", "files for bankruptcy", "rises 40%"):
+            self.assertNotIn(leak, html_on)
+        summary_html, review_html = html_on.split('<div class="ai-block-title">Editorial evidence check</div>')
+        self.assertEqual(summary_html.count("[Withheld pending editorial review]"), 2)
+        self.assertIn("Acme launches the Nova 3 laptop with a 14-hour battery.", summary_html)
+        self.assertEqual(review_html.count("(wording withheld; section core_trends)"), 2)
+        self.assertIn("number_differs_from_source", review_html)
+        self.assertIn('href="https://city.example/b"', review_html)
+        self.assertNotIn("reviewer view", html_on)
+        self.assertIn("files for bankruptcy after fraud charges",
+                      result.editorial_review.to_dict(include_withheld_text=True)["claims"][1]["text"])
 
     def test_normal_entry_point_attaches_review_only_when_enabled(self):
         self.assertIsNone(self.run_entry_point({}).editorial_review)

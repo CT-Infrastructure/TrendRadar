@@ -168,7 +168,9 @@ class EditorialReview:
         """The check could not run. Every claim is treated as unreviewed."""
         return cls("human_review", (), error=code)
 
-    def to_dict(self) -> dict:
+    def to_dict(self, *, include_withheld_text: bool = False) -> dict:
+        """Serializable review. Withheld claims carry text None and text_withheld True unless a
+        local reviewer asks for include_withheld_text, so this output is safe to publish."""
         counts = {key: 0 for key in _RANK}
         for claim in self.claims:
             counts[claim.disposition] += 1
@@ -183,7 +185,9 @@ class EditorialReview:
             "quarantined_sources": self.quarantined_sources,
             "truncated_claims": self.truncated_claims,
             "claims": [{
-                "section": c.section, "text": c.text, "status": c.status, "disposition": c.disposition,
+                "section": c.section, "status": c.status, "disposition": c.disposition,
+                "text": c.text if include_withheld_text or c.public != "withhold" else None,
+                "text_withheld": c.public == "withhold",
                 "high_consequence": c.high_consequence, "reasons": list(c.reasons), "public": c.public,
                 "sources": [{"ref": s.ref, "source_name": s.source_name, "url": s.url,
                              "coverage": s.coverage} for s in c.sources],
