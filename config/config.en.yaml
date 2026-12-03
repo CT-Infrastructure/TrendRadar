@@ -349,6 +349,22 @@ storage:
     days: 7                           # Pull the last N days of data
 
 
+# Optional TypeSafe decisions. Installation: docs/jev-decisions.md.
+# Set TYPESAFE_API_KEY only in the server environment.
+# Shadow records decisions for callers to inspect. Hybrid permits callers to apply them.
+jev:
+  enabled: false
+  mode: "off"                   # off, shadow or hybrid
+  model: "jev-latest"
+  timeout_seconds: 10           # total wall-clock time, including retries
+  max_concurrency: 2
+  request_budget: 25            # billed attempts per run, including retries
+  max_retries: 1
+  circuit_failures: 3
+  circuit_cooldown_seconds: 30
+  failure_policy: "fallback"    # fallback or abstain
+
+
 # ===============================================================
 # 8. AI Model Configuration (shared by ai_analysis / ai_translation / ai_filter)
 # ===============================================================

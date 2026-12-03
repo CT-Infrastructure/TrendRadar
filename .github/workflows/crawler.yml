@@ -111,7 +111,14 @@ jobs:
 
       - name: Install dependencies
         if: success()
-        run: uv sync --frozen --no-dev
+        env:
+          INSTALL_JEV: ${{ vars.INSTALL_JEV }}
+        run: |
+          if [ "$INSTALL_JEV" = "true" ]; then
+            uv sync --frozen --no-dev --extra jev --no-group legacy-retries
+          else
+            uv sync --frozen --no-dev
+          fi
 
       - name: Verify required files
         if: success()
@@ -146,6 +153,7 @@ jobs:
           # AI configuration (shared by ai_analysis and ai_translation)
           AI_ANALYSIS_ENABLED: ${{ secrets.AI_ANALYSIS_ENABLED }}
           AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
           AI_MODEL: ${{ secrets.AI_MODEL }}
           AI_API_BASE: ${{ secrets.AI_API_BASE }}
           # Remote storage configuration
@@ -155,7 +163,7 @@ jobs:
           S3_ENDPOINT_URL: ${{ secrets.S3_ENDPOINT_URL }}
           S3_REGION: ${{ secrets.S3_REGION }}
           GITHUB_ACTIONS: true
-        run: uv run python -m trendradar
+        run: uv run --no-sync python -m trendradar
 
       # --------------------------------------------------------------------------------
       # ☁️ CLOUDFLARE PAGES DEPLOY (optional)
