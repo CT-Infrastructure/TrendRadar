@@ -86,6 +86,7 @@ class NewsAnalyzer:
         self._rss_total_count = 0
         self._rss_matched_count = 0
         self._hotlist_total_count = 0
+        self.significance_report = None  # observe-only; see docs/jev-significance.md
 
         # 初始化存储管理器（使用 AppContext）
         self._init_storage_manager()
@@ -707,6 +708,9 @@ class NewsAnalyzer:
 
         self._hotlist_total_count = total_titles
 
+        # Observe-only significance scoring (off by default). Works on copies; never changes output.
+        self.significance_report = self._observe_significance(stats, rss_items)
+
         # 如果是 platform 模式，转换数据结构
         if self.ctx.display_mode == "platform" and stats:
             stats = convert_keyword_stats_to_platform_stats(
@@ -788,6 +792,19 @@ class NewsAnalyzer:
             )
 
         return stats, html_file, ai_result, rss_items, standalone_data, rss_new_items
+
+    def _observe_significance(self, stats, rss_items):
+        """Record Jev significance levels for review. Returns None when disabled; never raises."""
+        significance = self.ctx.config.get("SIGNIFICANCE") or {}
+        if significance.get("enabled") is not True:
+            return None
+        try:
+            from trendradar.ai.jev_significance import observe_for_context
+
+            return observe_for_context(self.ctx, stats, rss_items)
+        except Exception:
+            print("[Significance] Observation failed; report and notifications are unchanged")
+            return None
 
     def _send_notification_if_needed(
         self,
