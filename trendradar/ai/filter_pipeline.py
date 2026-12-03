@@ -230,21 +230,6 @@ class AIFilterPipeline:
         except Exception as exc:
             print(f"[Jev Shadow] Skipped after an internal error: {type(exc).__name__}")
 
-    def _record_jev_agreement(self, observations, total_results, succeeded_news_ids, succeeded_rss_ids) -> None:
-        """Count shadow-vs-LiteLLM agreement for headlines both classified this run. Metrics only."""
-        metrics = self._jev_metrics
-        if not getattr(metrics, "enabled", False):
-            return
-        decided = {("hotlist", i) for i in succeeded_news_ids} | {("rss", i) for i in succeeded_rss_ids}
-        baseline_tags = {(r.get("source_type", "hotlist"), r.get("news_item_id")): r.get("tag_id")
-                         for r in total_results}
-        for o in observations:
-            key = (o.source_type, o.news_item_id)
-            # Only completed Jev decisions on headlines whose LiteLLM batch succeeded are comparable.
-            if o.outcome not in ("success", "unmatched") or key not in decided:
-                continue
-            metrics.record_agreement(o.category_tag_id == baseline_tags.get(key))
-
     def _handle_tag_update(
         self,
         ai_filter: AIFilter,
@@ -439,6 +424,21 @@ class AIFilterPipeline:
             print(f"[AI Filter] RSS batch {i // batch_size + 1}: {len(batch)} items -> {len(batch_results)} matches")
 
         return total_results, succeeded_news_ids, succeeded_rss_ids
+
+    def _record_jev_agreement(self, observations, total_results, succeeded_news_ids, succeeded_rss_ids) -> None:
+        """Count shadow-vs-LiteLLM agreement for headlines both classified this run. Metrics only."""
+        metrics = self._jev_metrics
+        if not getattr(metrics, "enabled", False):
+            return
+        decided = {("hotlist", i) for i in succeeded_news_ids} | {("rss", i) for i in succeeded_rss_ids}
+        baseline_tags = {(r.get("source_type", "hotlist"), r.get("news_item_id")): r.get("tag_id")
+                         for r in total_results}
+        for o in observations:
+            key = (o.source_type, o.news_item_id)
+            # Only completed Jev decisions on headlines whose LiteLLM batch succeeded are comparable.
+            if o.outcome not in ("success", "unmatched") or key not in decided:
+                continue
+            metrics.record_agreement(o.category_tag_id == baseline_tags.get(key))
 
     def _save_results(self, total_results, succeeded_news_ids, succeeded_rss_ids, effective_interests_file, current_hash):
         self._jev_baseline = (total_results, succeeded_news_ids, succeeded_rss_ids)
