@@ -39,3 +39,27 @@ The run shares a concurrency cap, a circuit breaker and a budget that counts eve
 Shadow results are observed and recorded. They never change the LiteLLM results, analyzed-news IDs, reports or notifications, whatever the adapter action is (`apply`, `fallback` or `abstain`). Errors, timeouts, budget exhaustion and recorder failures are recorded or logged as counts only. Calls run with `jev.max_concurrency` workers, and every attempt counts against `jev.request_budget`. Headlines beyond the budget are recorded as `budget_exhausted`.
 
 When the build includes the decision ledger (`trendradar.ai.jev_decisions`), observations are stored with `StorageManager.save_jev_decision` under purpose `headline_classification_shadow`, with no cache reuse. Otherwise they are kept in memory for the run (`AppContext.jev_shadow_recorder`).
+
+## Hybrid filtering (off by default)
+
+`ai_filter.jev_hybrid` lets the AI filter (`filter.method: ai`) use a Jev decision in place of the LiteLLM classifier for a headline, but only when Jev is confident. Keyword mode and schedule `filter_method` overrides are unchanged. Jev decisions are applied only when all of these hold:
+
+- `rollback` is false and `TRENDRADAR_JEV_HYBRID_ROLLBACK` is not set to `1`, `true`, `yes` or `on`.
+- `rollout` is `canary` or `active`.
+- `jev.enabled` is true and `jev.mode` is `hybrid`.
+- `relevance_threshold` and `tag_confidence_threshold` are both set.
+
+If rollout is requested but any other condition fails, the step only observes (`shadow`) and the output is unchanged. `rollout: shadow` does the same on purpose. Shadow and apply runs record their Jev observations through the same recorder as `ai_filter.jev_shadow`, and they replace the separate shadow pass, so no headline is sent to Jev twice.
+
+The thresholds have no defaults because no calibrated values exist yet. Supply them from approved benchmark results (`docs/jev-evaluation.md` once #6 lands). Equality passes every threshold:
+
+| Setting | Meaning |
+| --- | --- |
+| `relevance_threshold` | Minimum Jev relevance probability to accept a topic match. |
+| `tag_confidence_threshold` | Minimum Jev topic confidence to accept a match. |
+| `rejection_threshold` | Maximum relevance probability to accept Jev's explicit `other` as no match. Must be below `relevance_threshold`. When it is null, every Jev no-match is re-checked by LiteLLM. |
+| `canary_percent` | In `canary`, the share of headlines eligible for Jev, chosen by a stable hash of source type, ID and title. Other headlines are not sent to Jev. |
+
+Every other headline goes to the existing LiteLLM classifier unchanged. That includes low relevance or confidence, abstention, the adapter not returning `apply`, unknown topics, every error status (timeout, quota, backpressure, missing key, budget exhausted, circuit open, invalid response), exceptions and internal errors. A Jev failure is never treated as no match. If LiteLLM then fails as well, the headline is not marked analyzed and is retried on the next run.
+
+Each run logs one line of counts: `[Jev Hybrid] mode=... reason=... accepted=... rejected=... fallback=... abstained=... fallback_reasons=...`. When the step is off because of a rollback or invalid settings, the log says so. The same counts are available as `AIFilterPipeline.last_jev_hybrid_telemetry`.

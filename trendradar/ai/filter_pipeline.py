@@ -52,6 +52,7 @@ class AIFilterPipeline:
         self._max_news = config.get("MAX_NEWS_PER_KEYWORD", 0)
 
         self._feed_max_age_map = self._build_feed_max_age_map()
+        self.last_jev_hybrid_telemetry = None
 
     def _build_feed_max_age_map(self) -> Dict[str, int]:
         result = {}
@@ -144,10 +145,24 @@ class AIFilterPipeline:
         if total_pending == 0:
             print("[AI Filter] No new articles to classify")
 
+        # 5a. Jev 混合筛选（默认关闭）：仅高置信度决策替代 LiteLLM，其余全部回退
+        hybrid_plan = self._run_jev_hybrid(
+            pending_news, pending_rss, active_tags, interests_content,
+            effective_interests_file, current_hash,
+        )
+        llm_news, llm_rss = pending_news, pending_rss
+        if hybrid_plan is not None and hybrid_plan.telemetry.mode == "apply":
+            llm_news = hybrid_plan.fallback_items["hotlist"]
+            llm_rss = hybrid_plan.fallback_items["rss"]
+
         # 5. 批量分类
         total_results, succeeded_news_ids, succeeded_rss_ids = self._classify_batches(
-            ai_filter, pending_news, pending_rss, active_tags, interests_content, filter_config,
+            ai_filter, llm_news, llm_rss, active_tags, interests_content, filter_config,
         )
+        if hybrid_plan is not None and hybrid_plan.telemetry.mode == "apply":
+            total_results = total_results + hybrid_plan.results
+            succeeded_news_ids = succeeded_news_ids + hybrid_plan.decided_ids["hotlist"]
+            succeeded_rss_ids = succeeded_rss_ids + hybrid_plan.decided_ids["rss"]
 
         # 6. 保存结果
         self._save_results(
@@ -156,10 +171,12 @@ class AIFilterPipeline:
         )
 
         # 6b. Jev 影子分类：只记录，不影响任何结果或状态
-        self._run_jev_shadow(
-            pending_news, pending_rss, active_tags, interests_content,
-            effective_interests_file, current_hash,
-        )
+        # The hybrid step already recorded its Jev observations; do not ask Jev twice.
+        if hybrid_plan is None:
+            self._run_jev_shadow(
+                pending_news, pending_rss, active_tags, interests_content,
+                effective_interests_file, current_hash,
+            )
 
         # 7. 结束批量模式
         self.storage.end_batch()
@@ -223,6 +240,70 @@ class AIFilterPipeline:
             print(summarize(observations))
         except Exception as exc:
             print(f"[Jev Shadow] Skipped after an internal error: {type(exc).__name__}")
+
+    def jev_hybrid_mode(self) -> tuple:
+        """("off" | "shadow" | "apply", reason) for ai_filter.jev_hybrid. Any config error means off."""
+        try:
+            from trendradar.ai.jev_hybrid import plan_mode
+            from trendradar.core.jev_config import HybridSettings, JevSettings
+            hybrid = HybridSettings.from_mapping(self._filter_config.get("JEV_HYBRID"))
+            jev = JevSettings.from_mapping(self.config.get("JEV"))
+        except Exception:
+            return "off", "invalid_config"
+        return plan_mode(hybrid, jev, client_present=self._jev_client is not None)
+
+    def _run_jev_hybrid(self, pending_news, pending_rss, active_tags, interests_content,
+                        effective_interests_file, current_hash):
+        """Return a HybridPlan, or None when the hybrid step is off. Never raises.
+
+        In "apply" mode, headlines Jev decides with enough confidence skip LiteLLM and
+        every other headline falls back to it. In "shadow" mode nothing changes.
+        """
+        mode, reason = self.jev_hybrid_mode()
+        self.last_jev_hybrid_telemetry = None
+        if mode == "off":
+            if reason not in ("rollout_off", "jev_inactive"):
+                print(f"[Jev Hybrid] Off: {reason}; using the existing classifier")
+            return None
+        pending = {"hotlist": list(pending_news), "rss": list(pending_rss)}
+        from trendradar.ai.jev_hybrid import build_plan, fallback_plan, in_canary
+        try:
+            from trendradar.ai.jev_shadow import (
+                InMemoryShadowRecorder, JevShadowClassifier, ShadowContext,
+            )
+            from trendradar.core.jev_config import HybridSettings, JevSettings
+
+            hybrid = HybridSettings.from_mapping(self._filter_config.get("JEV_HYBRID"))
+            settings = JevSettings.from_mapping(self.config.get("JEV"))
+            percent = 100 if mode == "shadow" or hybrid.rollout == "active" else hybrid.canary_percent
+            canary = {st: {n["id"] for n in items if in_canary(st, n, percent)} for st, items in pending.items()}
+            recorder = self._jev_shadow_recorder
+            if recorder is None:
+                recorder = self._jev_shadow_recorder = InMemoryShadowRecorder()
+            classifier = JevShadowClassifier(
+                self._jev_client, recorder, max_workers=settings.max_concurrency,
+                include_importance=self._filter_config.get("JEV_SHADOW_IMPORTANCE", True) is not False,
+            )
+            context = ShadowContext(
+                date=self.get_time().strftime("%Y-%m-%d"), interests_file=effective_interests_file,
+                interests_hash=current_hash, model=settings.model,
+            )
+            tags = [dict(t) for t in active_tags]
+            observations = {}
+            for source_type, items in pending.items():
+                asked = [n for n in items if n["id"] in canary[source_type]]
+                found = classifier.classify(
+                    asked, source_type=source_type, active_tags=tags,
+                    interests_content=interests_content, context=context,
+                )
+                observations[source_type] = {o.news_item_id: o for o in found}
+            plan = build_plan(mode, reason, hybrid, pending, observations, canary, active_tags)
+        except Exception as exc:
+            print(f"[Jev Hybrid] Internal error ({type(exc).__name__}); using the existing classifier")
+            plan = fallback_plan(pending, mode, "hybrid_error")
+        self.last_jev_hybrid_telemetry = plan.telemetry
+        print(plan.telemetry.summary())
+        return plan
 
     def _handle_tag_update(
         self,
