@@ -1062,6 +1062,7 @@ class NewsAnalyzer:
                 freshness_enabled=freshness_enabled,
                 default_max_age_days=default_max_age_days,
                 quality_config=rss_config.get("QUALITY"),
+                decision_client=getattr(self.ctx, "jev_client", None),
             )
 
             # 抓取数据

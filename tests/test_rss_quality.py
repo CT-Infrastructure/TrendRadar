@@ -442,6 +442,26 @@ class FetcherIntegrationTests(TempCacheMixin, unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.cache_dir, "latest.json")))
         client.decide.assert_not_called()  # editorial classification is off unless enabled
 
+    def test_normal_crawl_passes_the_optional_decision_client(self):
+        from types import SimpleNamespace
+        from trendradar.__main__ import NewsAnalyzer
+
+        analyzer = NewsAnalyzer.__new__(NewsAnalyzer)
+        analyzer.proxy_url = ""
+        analyzer.ctx = SimpleNamespace(
+            config={}, rss_enabled=True, rss_config={"QUALITY": {"enabled": True}},
+            rss_feeds=[{"id": "sample", "url": "https://feed.example.test/rss"}],
+        )
+        client = object()
+        for has_client in (False, True):
+            with self.subTest(has_client=has_client):
+                if has_client:
+                    analyzer.ctx.jev_client = client
+                with patch("trendradar.crawler.rss.RSSFetcher") as factory:
+                    factory.return_value.fetch_all.return_value = None
+                    analyzer._crawl_rss_data()
+                self.assertIs(factory.call_args.kwargs["decision_client"], client if has_client else None)
+
     def test_editorial_runs_only_when_enabled_with_client(self):
         client = MagicMock()
         client.decide.return_value = decision(feed_type="primary")
