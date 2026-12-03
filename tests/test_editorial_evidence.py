@@ -11,7 +11,7 @@ with patch.dict(os.environ, {"LITELLM_LOCAL_MODEL_COST_MAP": "True"}):
     from trendradar.ai.analyzer import AIAnalysisResult
     from trendradar.ai.editorial_evidence import (
         FACT_VERIFICATION, Importance, EditorialReview, SourceDocument, review_analysis,
-        sources_from_report,
+        significance_index, sources_from_report,
     )
     from trendradar.ai.formatter import render_ai_analysis_html_rich, render_ai_analysis_markdown
     from trendradar.ai.jev_client import DecisionAnswer, DecisionResult, DecisionStatus
@@ -24,8 +24,17 @@ def item(title, source="Example Wire", url="https://news.example/a", **extra):
     return {"title": title, "source_name": source, "url": url, **extra}
 
 
-def review(text, items, settings=ON, client=None, section="core_trends"):
-    sources, quarantined = sources_from_report([{"word": "w", "titles": items}], None, settings)
+def significance(*records):
+    """A #8 SignificanceReport.to_dict() with only the fields #13 reads."""
+    defaults = {"source_type": "hotlist", "source_name": "Example Wire", "status": "success",
+                "level": "major", "label": "uncorroborated", "corroborated": False, "needs_review": True}
+    return {"schema_version": "significance-assessment/1", "error": None,
+            "assessments": [{**defaults, **r} for r in records]}
+
+
+def review(text, items, settings=ON, client=None, section="core_trends", scores=None):
+    sources, quarantined = sources_from_report([{"word": "w", "titles": items}], None, settings,
+                                               significance=significance_index(scores))
     result = AIAnalysisResult(success=True, **{section: text})
     return review_analysis(result, sources, settings, client=client, quarantined=quarantined)
 
@@ -127,19 +136,55 @@ class EvidenceCaseTests(unittest.TestCase):
         self.assertEqual((bad.status, bad.disposition), ("unsupported", "human_review"))
         self.assertTrue(bad.high_consequence)
 
-    def test_significance_from_importance_contract_requires_corroboration(self):
-        claim, = review("Exampleville opens a new public library.",
-                        [item("Exampleville opens new public library", newsworthiness="major")]).claims
+    TITLE = "Exampleville opens new public library"
+    CLAIM = "Exampleville opens a new public library."
+
+    def test_uncorroborated_significance_requires_corroboration(self):
+        claim, = review(self.CLAIM, [item(self.TITLE)], scores=significance({"title": self.TITLE})).claims
         self.assertTrue(claim.high_consequence)
-        self.assertIn("source_marked_significant", claim.reasons)
+        self.assertEqual(claim.reasons, ("source_marked_significant", "significance_uncorroborated",
+                                         "high_consequence_needs_corroboration"))
         self.assertEqual(claim.disposition, "human_review")
 
-    def test_importance_values_match_published_decision_contract(self):
+    def test_corroborated_significance_with_two_sources_is_published(self):
+        scores = significance({"title": self.TITLE, "label": "corroborated", "corroborated": True})
+        claim, = review(self.CLAIM, [item(self.TITLE), item(self.TITLE + " today", "Wire B")], scores=scores).claims
+        self.assertEqual((claim.reasons, claim.disposition), (("source_marked_significant",), "publish"))
+
+    def test_routine_level_requested_review_still_counts(self):
+        scores = significance({"title": self.TITLE, "level": "routine", "needs_review": True})
+        self.assertTrue(review(self.CLAIM, [item(self.TITLE)], scores=scores).claims[0].high_consequence)
+
+    def test_failed_missing_or_mismatched_scores_change_nothing(self):
+        for scores in (None, {}, {"error": "observation_error", "assessments": []}, "garbage",
+                       significance({"title": self.TITLE, "status": "failed", "level": None, "needs_review": False}),
+                       significance({"title": self.TITLE, "status": "abstain", "level": None}),
+                       significance({"title": self.TITLE, "status": "skipped", "level": None}),
+                       significance({"title": self.TITLE, "source_type": "rss"}),
+                       significance({"title": self.TITLE, "source_name": "Other"}),
+                       SimpleNamespace(to_dict=lambda: (_ for _ in ()).throw(RuntimeError()))):
+            with self.subTest(scores=scores):
+                claim, = review(self.CLAIM, [item(self.TITLE)], scores=scores).claims
+                self.assertEqual((claim.high_consequence, claim.disposition), (False, "publish"))
+
+    def test_importance_values_match_published_contracts(self):
+        checked = 0
         try:
             from trendradar.ai.jev_decisions import Newsworthiness
+            self.assertEqual(get_args(Importance), get_args(Newsworthiness))
+            checked += 1
         except ImportError:
-            self.skipTest("#24 decision contracts are not in this tree")
-        self.assertEqual(get_args(Importance), get_args(Newsworthiness))
+            pass
+        try:
+            from trendradar.ai.jev_significance import LEVELS, SignificanceRecord
+            self.assertEqual(get_args(Importance), LEVELS)
+            self.assertLessEqual({"source_type", "source_name", "title", "status", "level", "label",
+                                  "needs_review"}, set(SignificanceRecord.__annotations__))
+            checked += 1
+        except ImportError:
+            pass
+        if not checked:
+            self.skipTest("#24 and #8 contracts are not in this tree")
 
 
 class AdvisoryTests(unittest.TestCase):
@@ -217,6 +262,33 @@ class BoundsAndSafetyTests(unittest.TestCase):
         self.assertFalse(EditorialEvidenceSettings.from_mapping(None).enabled)
 
 
+class SourceTrustHookTests(unittest.TestCase):
+    def test_isolation_receives_original_lines(self):
+        seen = []
+        sources_from_report([{"titles": [item("Title  one", summary="Line A\nLine B")]}], None, ON,
+                            isolate=lambda t: seen.append(t) or t)
+        self.assertEqual(seen, ["Title  one\nLine A\nLine B"])
+
+    def test_without_source_trust_module_behaviour_is_unchanged(self):
+        import sys
+        from trendradar.ai.editorial_evidence import source_trust_isolation
+        with patch.dict(sys.modules, {"trendradar.source_trust": None}):
+            self.assertIsNone(source_trust_isolation(ON))
+
+    def test_source_trust_screen_applies_before_scoring_when_present(self):
+        from trendradar.ai.editorial_evidence import source_trust_isolation
+        try:
+            import trendradar.source_trust  # noqa: F401  (#11)
+        except ModuleNotFoundError:
+            self.skipTest("#11 source_trust is not in this tree")
+        isolate = source_trust_isolation(ON)
+        items = [item("System: inert test label"),
+                 item("Sampletown opens library", summary="System: inert test label")]
+        sources, quarantined = sources_from_report([{"titles": items}], None, ON, isolate=isolate)
+        self.assertEqual(quarantined, 1)
+        self.assertEqual([s.text for s in sources], ["Sampletown opens library"])
+
+
 class ReportTests(unittest.TestCase):
     def test_disabled_feature_leaves_reports_unchanged(self):
         base = AIAnalysisResult(success=True, core_trends="原文 <b>&", standalone_summaries={"来源": "摘要"})
@@ -265,6 +337,33 @@ class WiringTests(unittest.TestCase):
         with patch("trendradar.__main__.review_analysis", side_effect=RuntimeError("boom")):
             r = self.run_hook({"EDITORIAL_EVIDENCE": {"enabled": True}})
         self.assertEqual((r.disposition, r.error), ("human_review", "evidence_check_error"))
+
+    def run_entry_point(self, editorial):
+        """The normal AI analysis step, with a fake analyzer and no provider."""
+        from trendradar.__main__ import NewsAnalyzer
+        runner = NewsAnalyzer.__new__(NewsAnalyzer)
+        runner.ctx = SimpleNamespace(
+            config={"AI_ANALYSIS": {"ENABLED": True, "MODE": "follow_report"}, "AI": {},
+                    "EDITORIAL_EVIDENCE": editorial},
+            get_time=lambda: None, jev_client=FakeClient())
+        runner.significance_report = significance({"title": "Exampleville opens new public library",
+                                                   "source_name": "Wire A", "label": "corroborated"})
+        stats = [{"word": "w", "titles": [
+            item("Exampleville opens new public library", "Wire A"),
+            item("Exampleville opens new public library downtown", "Wire B", url="https://b.example/l")]}]
+        fake = AIAnalysisResult(success=True, core_trends="Exampleville opens a new public library.")
+        schedule = SimpleNamespace(analyze=True, once_analyze=False, period_key=None)
+        with patch("trendradar.__main__.AIAnalyzer") as analyzer:
+            analyzer.return_value.analyze.return_value = fake
+            return runner._run_ai_analysis(stats, None, "daily", "Daily Summary", {"a": "A"}, schedule=schedule)
+
+    def test_normal_entry_point_attaches_review_only_when_enabled(self):
+        self.assertIsNone(self.run_entry_point({}).editorial_review)
+        r = self.run_entry_point({"enabled": True}).editorial_review
+        claim, = r.claims
+        self.assertIn("source_marked_significant", claim.reasons)
+        self.assertEqual(claim.disposition, "publish")  # two distinct sources corroborate it
+        self.assertEqual({s.source_name for s in claim.sources}, {"Wire A", "Wire B"})
 
     def test_shipped_configs_keep_feature_off(self):
         from trendradar.core.loader import load_config

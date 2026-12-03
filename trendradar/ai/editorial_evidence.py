@@ -26,9 +26,10 @@ SUPPORT_NOTICE = (
 
 Status = Literal["supported", "unsupported", "discrepancy", "no_sources"]
 Disposition = Literal["publish", "revise", "human_review"]
-# Same values as JevDecision.newsworthiness in #24 and the #8 significance rubric.
+# The #8 significance rubric; the same values as JevDecision.newsworthiness in #24.
 Importance = Literal["routine", "noteworthy", "major", "urgent"]
 _IMPORTANCE = ("routine", "noteworthy", "major", "urgent")
+SignificanceKey = tuple[str, str, str]  # (source_type, source_name, original title), as #8 keys them
 _RANK = {"publish": 0, "revise": 1, "human_review": 2}
 
 # Return the isolated text, or None to quarantine the source. #11 supplies the real policy.
@@ -113,7 +114,9 @@ class SourceDocument:
     title: str
     url: str
     text: str                     # retrieved title and summary, bounded and isolated
-    importance: Importance | None = None
+    importance: Importance | None = None   # a successful #8 significance level
+    significance_review: bool = False      # #8 asked for human review
+    significance_label: str | None = None  # #8 corroborated, uncorroborated or uncertain
 
 
 @dataclass(frozen=True)
@@ -186,42 +189,91 @@ class EditorialReview:
         }
 
 
+def significance_index(report: Any) -> dict[SignificanceKey, Mapping]:
+    """Index a #8 SignificanceReport (or its to_dict()) by source and title.
+
+    Only successful, well-formed assessments are kept. A missing, failed or malformed
+    report gives an empty index, so the evidence check behaves as it does without #8.
+    """
+    try:
+        data = report.to_dict() if hasattr(report, "to_dict") else report
+        assessments = data.get("assessments") if isinstance(data, Mapping) else None
+    except Exception:
+        return {}
+    index = {}
+    for record in assessments if isinstance(assessments, list) else ():
+        if (isinstance(record, Mapping) and record.get("status") == "success"
+                and record.get("level") in _IMPORTANCE and record.get("source_type") in ("hotlist", "rss")
+                and isinstance(record.get("source_name"), str) and isinstance(record.get("title"), str)):
+            index[(record["source_type"], record["source_name"], record["title"])] = record
+    return index
+
+
 def sources_from_report(
     stats: Iterable[Mapping] | None, rss_stats: Iterable[Mapping] | None = None,
     settings: EditorialEvidenceSettings = EditorialEvidenceSettings(),
     isolate: SourceIsolation | None = None,
+    significance: Mapping[SignificanceKey, Mapping] | None = None,
 ) -> tuple[list[SourceDocument], int]:
     """Collect the headline groups sent to analysis. Returns sources and the quarantine count."""
     sources: list[SourceDocument] = []
     quarantined = 0
-    for group in (*(stats or ()), *(rss_stats or ())):
+    groups = [("hotlist", g) for g in stats or ()] + [("rss", g) for g in rss_stats or ()]
+    for source_type, group in groups:
         titles = group.get("titles", ()) if isinstance(group, Mapping) else ()
         for item in titles if isinstance(titles, (list, tuple)) else ():
             if len(sources) >= settings.max_sources:
                 return sources, quarantined
             if not isinstance(item, Mapping):
                 continue
-            title = _clean(item.get("title"), settings.max_source_chars)
+            limit = settings.max_source_chars
+            raw_title, raw_summary = (v[:limit] if isinstance(v, str) else "" for v in (item.get("title"), item.get("summary")))
+            title, summary = _clean(raw_title, limit), _clean(raw_summary, limit)
             if not title:
                 continue
-            summary = _clean(item.get("summary"), settings.max_source_chars)
-            text = f"{title}\n{summary}" if summary and summary != title else title
+            if summary == title:
+                raw_summary = summary = ""
+            text = f"{title}\n{summary}" if summary else title
             if isolate is not None:
-                isolated = isolate(text)
-                if isolated is None:
+                # Isolate the original lines; line-anchored screening needs them intact.
+                isolated = isolate(f"{raw_title}\n{raw_summary}" if raw_summary else raw_title)
+                lines = [line for line in (_clean(l, limit) for l in (isolated or "").split("\n")) if line]
+                if not lines:
                     quarantined += 1
                     continue
-                text = _clean(isolated, settings.max_source_chars * 2)
-            level = item.get("newsworthiness")
+                title, text = lines[0], _clean(" ".join(lines), limit * 2)
+            scored = (significance or {}).get(
+                (source_type, str(item.get("source_name") or ""), item.get("title")), {})
             sources.append(SourceDocument(
                 ref=f"S{len(sources) + 1}",
                 source_name=_clean(item.get("source_name") or item.get("feed_name") or item.get("source"), 200),
                 title=title,
                 url=_safe_url(item.get("url") or item.get("link")),
                 text=text[:settings.max_source_chars * 2],
-                importance=level if level in _IMPORTANCE else None,
+                importance=scored.get("level"),
+                significance_review=scored.get("needs_review") is True,
+                significance_label=scored.get("label"),
             ))
     return sources, quarantined
+
+
+def source_trust_isolation(settings: EditorialEvidenceSettings) -> SourceIsolation | None:
+    """Use the deterministic untrusted-source screen (#11) when this tree has it.
+
+    It runs without an advisory client, so it adds no decision requests. Returns None
+    when the module is absent, which keeps the bounded normalization above.
+    """
+    try:
+        from trendradar.source_trust import screen_source
+    except ModuleNotFoundError as e:
+        if e.name != "trendradar.source_trust":
+            raise
+        return None
+
+    def isolate(text: str) -> str | None:
+        screened = screen_source(text, max_chars=settings.max_source_chars * 2 + 1)
+        return None if screened.reason else screened.text
+    return isolate
 
 
 def extract_claims(result: Any, settings: EditorialEvidenceSettings) -> tuple[list[tuple[str, str]], int]:
@@ -295,9 +347,11 @@ def _assess(section: str, claim: str, sources: Sequence[SourceDocument], source_
     matches.sort(key=lambda m: (-m[0], m[1].ref))
     matched = [s for _, s in matches]
     high = bool(_HIGH_CONSEQUENCE.search(claim))
-    if any(s.importance in ("major", "urgent") for s in matched):
+    if any(s.importance in ("major", "urgent") or s.significance_review for s in matched):
         high = True
         reasons.append("source_marked_significant")
+        if not any(s.significance_label == "corroborated" for s in matched):
+            reasons.append("significance_uncorroborated")
     if any("unverified_high_impact" in applied.get(s.ref, ()) for s in matched):
         high = True
         reasons.append("advisory_unverified_high_impact")

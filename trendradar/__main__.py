@@ -20,7 +20,9 @@ from trendradar.crawler import DataFetcher
 from trendradar.storage import convert_crawl_results_to_news_data
 from trendradar.utils.time import DEFAULT_TIMEZONE, is_within_days, calculate_days_old
 from trendradar.ai import AIAnalyzer, AIAnalysisResult
-from trendradar.ai.editorial_evidence import EditorialReview, review_analysis, sources_from_report
+from trendradar.ai.editorial_evidence import (
+    EditorialReview, review_analysis, significance_index, source_trust_isolation, sources_from_report,
+)
 from trendradar.core.editorial_evidence_config import EditorialEvidenceSettings
 from trendradar.core.scheduler import ResolvedSchedule
 from trendradar.commands import check_all_versions, run_doctor, run_test_notification, handle_status_commands
@@ -450,7 +452,10 @@ class NewsAnalyzer:
         if not settings.enabled:
             return None
         try:
-            sources, quarantined = sources_from_report(stats, rss_stats, settings)
+            sources, quarantined = sources_from_report(
+                stats, rss_stats, settings, isolate=source_trust_isolation(settings),
+                significance=significance_index(getattr(self, "significance_report", None)),  # #8, when present
+            )
             review = review_analysis(result, sources, settings, client=self.ctx.jev_client,
                                      quarantined=quarantined)
         except Exception as e:  # The report still renders; its claims are marked unreviewed.
