@@ -31,7 +31,7 @@ import json
 import math
 import re
 import unicodedata
-from typing import Literal, Protocol
+from typing import Literal, Protocol, TypedDict
 
 from trendradar.ai.jev_client import DecisionClient, DecisionResult, DecisionStatus, NoulQuestion, ScoreQuestion
 from trendradar.core.jev_config import SDK_VERSION
@@ -41,6 +41,7 @@ Level = Literal["routine", "noteworthy", "major", "urgent"]
 LEVELS: tuple[Level, ...] = ("routine", "noteworthy", "major", "urgent")
 PURPOSE = "significance_scoring"
 POLICY_NAME = "significance-v1"
+SCHEMA_VERSION = "significance-assessment/1"
 
 SCORE_INSTRUCTIONS = (
     "Rate the real-world significance of the event this headline reports. Judge the event itself, "
@@ -216,6 +217,39 @@ class SignificanceDecision:
         return cls("failed", error_code="invalid_response")
 
 
+class SignificanceRecord(TypedDict):
+    """Stable serialized form of one assessment (SCHEMA_VERSION). Documented in docs/jev-significance.md.
+
+    status: success | abstain | failed | skipped. The Jev action (apply/fallback) is not part of the
+    schema: observe mode reads a successful answer whatever the action and never applies it.
+    level/display_level are None unless status is success. error_code is set only when status is failed.
+    """
+
+    schema_version: str
+    policy_version: str
+    source_type: Literal["hotlist", "rss"]
+    source_name: str
+    title: str
+    position: int
+    original_rank: int | None
+    rank_history: list[int]
+    appearances: int
+    is_new: bool
+    cluster_size: int
+    source_diversity: int
+    status: Literal["success", "abstain", "failed", "skipped"]
+    error_code: str | None
+    origin: Literal["computed", "cached", "skipped"]
+    level: Level | None
+    display_level: Level | None
+    review_requested: bool | None
+    corroborated: bool
+    label: Literal["corroborated", "uncorroborated", "uncertain"]
+    breaking_candidate: bool
+    needs_review: bool
+    alert_eligible: bool
+
+
 @dataclass(frozen=True)
 class SignificanceAssessment:
     candidate: Candidate
@@ -229,10 +263,11 @@ class SignificanceAssessment:
     needs_review: bool
     alert_eligible: bool = False     # never set here; see module docstring
 
-    def to_dict(self) -> dict:
+    def to_dict(self, policy_version: str) -> SignificanceRecord:
         c = self.candidate
         return {
-            "source_type": c.source_type, "source_name": c.source_name, "position": c.position,
+            "schema_version": SCHEMA_VERSION, "policy_version": policy_version,
+            "source_type": c.source_type, "source_name": c.source_name, "title": c.title, "position": c.position,
             "original_rank": c.original_rank, "rank_history": list(c.rank_history), "appearances": c.appearances,
             "is_new": c.is_new, "cluster_size": c.cluster_size, "source_diversity": c.source_diversity,
             "status": self.decision.status, "error_code": self.decision.error_code, "origin": self.origin,
@@ -364,6 +399,16 @@ class SignificanceReport:
     prioritized: tuple[SignificanceAssessment, ...]   # display view only; not applied anywhere
     counts: Mapping[str, int] = field(default_factory=dict)
     error: str | None = None
+
+    def to_dict(self) -> dict:
+        """{"schema_version", "policy_version", "error", "counts", "assessments": [SignificanceRecord],
+        "prioritized_positions": [int]} -- positions index into assessments; nothing is reordered."""
+        return {
+            "schema_version": SCHEMA_VERSION, "policy_version": self.policy_version, "error": self.error,
+            "counts": dict(self.counts),
+            "assessments": [a.to_dict(self.policy_version) for a in self.assessments],
+            "prioritized_positions": [a.candidate.position for a in self.prioritized],
+        }
 
 
 class SignificanceObserver:

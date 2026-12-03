@@ -266,8 +266,8 @@ class CacheTests(unittest.TestCase):
         second_client = FakeClient()
         second = sig.SignificanceObserver(settings(), second_client, ledger).observe(stats_fixture())
         self.assertEqual(second_client.calls, [])
-        self.assertEqual([x.to_dict() | {"origin": None} for x in first.assessments],
-                         [x.to_dict() | {"origin": None} for x in second.assessments])
+        self.assertEqual([x.to_dict("p") | {"origin": None} for x in first.assessments],
+                         [x.to_dict("p") | {"origin": None} for x in second.assessments])
         self.assertTrue(all(x.origin == "cached" for x in second.assessments if x.origin != "skipped"))
 
         edited = stats_fixture()
@@ -333,7 +333,7 @@ class DurableLedgerTests(unittest.TestCase):
         second, _ = self.observe(reuse_client)
         self.assertEqual([c[0]["headline"] for c in reuse_client.calls], [ROUTINE_EN])
         self.assertEqual([x.origin for x in second.assessments], ["cached", "cached", "cached", "computed"])
-        strip = lambda r: [x.to_dict() | {"origin": None} for x in r.assessments]
+        strip = lambda r: [x.to_dict("p") | {"origin": None} for x in r.assessments]
         self.assertEqual(strip(first), strip(second))
 
         row_id = next(r["id"] for r in self.storage.get_all_news_ids(self.date) if r["source_id"] == "toutiao")
@@ -450,6 +450,26 @@ class PipelineIdentityTests(unittest.TestCase):
             observed, analyzer = run_pipeline(config, FakeClient())
         self.assertEqual(observed, baseline)
         self.assertIsNone(analyzer.significance_report)
+
+    def test_serialized_schema_is_stable(self):
+        report = sig.SignificanceObserver(settings(max_items=3), FakeClient(status=DecisionStatus.SUCCESS)).observe(
+            stats_fixture())
+        data = json.loads(json.dumps(report.to_dict(), ensure_ascii=False))
+        self.assertEqual(data["schema_version"], "significance-assessment/1")
+        self.assertEqual(set(data), {"schema_version", "policy_version", "error", "counts", "assessments",
+                                     "prioritized_positions"})
+        for record in data["assessments"]:
+            self.assertEqual(set(record), set(sig.SignificanceRecord.__annotations__))
+            self.assertIn(record["status"], ("success", "abstain", "failed", "skipped"))
+            self.assertIn(record["level"], (None, *sig.LEVELS))
+            self.assertFalse(record["alert_eligible"])
+            if record["status"] != "success":
+                self.assertIsNone(record["level"])
+                self.assertEqual(record["label"], "uncertain")
+        self.assertEqual(sorted(data["prioritized_positions"]), list(range(len(data["assessments"]))))
+        abstain = sig.SignificanceObserver(settings(), FakeClient(status=DecisionStatus.ABSTAIN)).observe(
+            [{"titles": [item(ROUTINE_EN, "Baidu")]}]).to_dict()["assessments"][0]
+        self.assertEqual((abstain["status"], abstain["error_code"], abstain["label"]), ("abstain", None, "uncertain"))
 
     def test_no_notification_or_report_imports(self):
         source = Path(sig.__file__).read_text(encoding="utf-8")
