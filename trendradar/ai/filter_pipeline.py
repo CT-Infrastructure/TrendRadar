@@ -27,12 +27,16 @@ class AIFilterPipeline:
         get_time_func: Callable,
         jev_client: Any = None,
         jev_shadow_recorder: Any = None,
+        jev_metrics: Any = None,
     ):
         self.config = config
         self.storage = storage_manager
         self.get_time = get_time_func
         self._jev_client = jev_client
         self._jev_shadow_recorder = jev_shadow_recorder
+        self._jev_metrics = jev_metrics
+        # This run's LiteLLM decisions, kept only for shadow agreement metrics.
+        self._jev_baseline = None
 
         self._ai_config = config.get("AI", {})
         self._filter_config = config.get("AI_FILTER", {})
@@ -221,8 +225,25 @@ class AIFilterPipeline:
                     interests_content=interests_content, context=context,
                 )
             print(summarize(observations))
+            if self._jev_baseline is not None:
+                self._record_jev_agreement(observations, *self._jev_baseline)
         except Exception as exc:
             print(f"[Jev Shadow] Skipped after an internal error: {type(exc).__name__}")
+
+    def _record_jev_agreement(self, observations, total_results, succeeded_news_ids, succeeded_rss_ids) -> None:
+        """Count shadow-vs-LiteLLM agreement for headlines both classified this run. Metrics only."""
+        metrics = self._jev_metrics
+        if not getattr(metrics, "enabled", False):
+            return
+        decided = {("hotlist", i) for i in succeeded_news_ids} | {("rss", i) for i in succeeded_rss_ids}
+        baseline_tags = {(r.get("source_type", "hotlist"), r.get("news_item_id")): r.get("tag_id")
+                         for r in total_results}
+        for o in observations:
+            key = (o.source_type, o.news_item_id)
+            # Only completed Jev decisions on headlines whose LiteLLM batch succeeded are comparable.
+            if o.outcome not in ("success", "unmatched") or key not in decided:
+                continue
+            metrics.record_agreement(o.category_tag_id == baseline_tags.get(key))
 
     def _handle_tag_update(
         self,
@@ -420,6 +441,7 @@ class AIFilterPipeline:
         return total_results, succeeded_news_ids, succeeded_rss_ids
 
     def _save_results(self, total_results, succeeded_news_ids, succeeded_rss_ids, effective_interests_file, current_hash):
+        self._jev_baseline = (total_results, succeeded_news_ids, succeeded_rss_ids)
         if total_results:
             saved = self.storage.save_ai_filter_results(total_results)
             print(f"[AI Filter] Saved {saved} classification results")

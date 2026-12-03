@@ -1,22 +1,26 @@
 """Offline tests for local Jev operational metrics. No network, no credentials."""
 
-import importlib
+from contextlib import redirect_stdout
+from datetime import datetime
+import io
 import json
 import os
 import tempfile
 import threading
 import unittest
-from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 with patch.dict(os.environ, {"LITELLM_LOCAL_MODEL_COST_MAP": "True"}):
     from trendradar.ai import jev_metrics
-    from trendradar.ai.jev_metrics import (
-        NULL_METRICS, JevMetrics, MeteredDecisionClient, NullJevMetrics, flush, from_env, instrument,
-    )
+    from trendradar.ai.filter_pipeline import AIFilterPipeline
+    from trendradar.ai.jev_client import DecisionStatus, JevClient, NoulQuestion
+    from trendradar.ai.jev_metrics import NULL_METRICS, JevMetrics, NullJevMetrics, flush, from_env
+    from trendradar.commands.doctor import _check_with_config
+    from trendradar.context import AppContext
+    from trendradar.core.jev_config import JevSettings
+    from tests.test_jev_shadow import FakeAIFilter, FakeClient, FakeStorage, config as shadow_config
 
 
 class Status(StrEnum):
@@ -25,43 +29,6 @@ class Status(StrEnum):
     TIMEOUT = "timeout"
     MISSING_KEY = "missing_key"
     INVALID_RESPONSE = "invalid_response"
-
-
-@dataclass(frozen=True)
-class Result:
-    status: Status
-    action: str
-    answers: dict = field(default_factory=dict)
-
-
-class FakeClient:
-    """Shaped like JevClient: settings.request_budget plus metrics()['requests']."""
-
-    def __init__(self, results, budget=25):
-        self.settings = SimpleNamespace(request_budget=budget)
-        self._results = list(results)
-        self._requests = 0
-        self.calls = []
-
-    def decide(self, *, state, questions, failure_policy=None):
-        self.calls.append((state, questions, failure_policy))
-        result = self._results.pop(0)
-        if isinstance(result, Exception):
-            raise result
-        if result.status not in (Status.MISSING_KEY,):
-            self._requests += 1
-        return result
-
-    def metrics(self):
-        return {"requests": self._requests, "remaining": self.settings.request_budget - self._requests}
-
-
-class Clock:
-    def __init__(self, steps):
-        self._values = iter(steps)
-
-    def __call__(self):
-        return next(self._values)
 
 
 class DefaultOffTests(unittest.TestCase):
@@ -74,21 +41,16 @@ class DefaultOffTests(unittest.TestCase):
         for value in ("1", "true", "TRUE", " yes ", "on"):
             self.assertIsInstance(from_env({jev_metrics.ENV_ENABLE: value}), JevMetrics, value)
 
-    def test_disabled_instrument_returns_same_client(self):
-        client = FakeClient([])
-        self.assertIs(instrument(client, NULL_METRICS), client)
-        self.assertIsNone(instrument(None, JevMetrics()))
-
     def test_null_metrics_are_inert(self):
         null = NullJevMetrics()
         null.record_decision("success", "apply", 0.1)
-        null.record_cache(True)
         null.record_budget(1, 2)
         null.record_agreement(False)
         with null.timer() as box:
             pass
         self.assertEqual(box, {})
         self.assertEqual(null.snapshot(), {"schema_version": 1, "enabled": False})
+        self.assertEqual(null.summary_line(), "")
 
     def test_flush_writes_nothing_when_off_or_without_path(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -109,7 +71,6 @@ class CounterTests(unittest.TestCase):
         self.assertEqual(snap["availability"], "idle")
         self.assertEqual(snap["decisions"]["calls"], 0)
         self.assertIsNone(snap["latency_ms"]["p50"])
-        self.assertIsNone(snap["cache"]["hit_rate"])
         self.assertIsNone(snap["budget"]["remaining"])
         self.assertIsNone(snap["drift"]["agreement_rate"])
         json.dumps(snap, allow_nan=False)
@@ -180,17 +141,14 @@ class CounterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 JevMetrics(sample_size=bad)
 
-    def test_cache_budget_and_drift(self):
+    def test_budget_and_drift(self):
         m = JevMetrics()
-        for hit in (True, True, False, True):
-            m.record_cache(hit)
         m.record_budget(7, 25)
         m.record_budget(-1, 25)  # ignored
         m.record_budget(30, 25)
         for agrees in (True, True, True, False):
             m.record_agreement(agrees)
         snap = m.snapshot()
-        self.assertEqual(snap["cache"], {"hits": 3, "misses": 1, "hit_rate": 0.75})
         self.assertEqual(snap["budget"], {"used": 30, "limit": 25, "remaining": 0})
         self.assertEqual(snap["drift"], {"agree": 3, "disagree": 1, "agreement_rate": 0.75})
 
@@ -206,7 +164,7 @@ class CounterTests(unittest.TestCase):
         def work():
             for _ in range(500):
                 m.record_decision("success", "apply", 0.01)
-                m.record_cache(True)
+                m.record_agreement(True)
 
         threads = [threading.Thread(target=work) for _ in range(8)]
         for t in threads:
@@ -215,68 +173,184 @@ class CounterTests(unittest.TestCase):
             t.join()
         snap = m.snapshot()
         self.assertEqual(snap["decisions"]["calls"], 4000)
-        self.assertEqual(snap["cache"]["hits"], 4000)
+        self.assertEqual(snap["drift"]["agree"], 4000)
         self.assertEqual(snap["latency_ms"]["count"], 4000)
 
 
-class MeteredClientTests(unittest.TestCase):
-    def test_wrapper_passes_through_and_records(self):
-        inner = FakeClient([Result(Status.SUCCESS, "apply"), Result(Status.TIMEOUT, "fallback")], budget=10)
+SUCCESS_REPLY = {"status": "success", "answers": {"relevant": {"kind": "noul", "value": 0.9}}}
+QUESTION = {"relevant": NoulQuestion("Is this relevant?")}
+
+
+def real_client(metrics, *, budget=2, replies=None, mode="shadow"):
+    transport = Mock()
+    transport.request.side_effect = list(replies or [SUCCESS_REPLY] * 10)
+    settings = JevSettings(enabled=True, mode=mode, request_budget=budget, max_retries=0)
+    return JevClient(settings, transport=transport, key_available=lambda: True, metrics=metrics), transport
+
+
+class ClientMetricsTests(unittest.TestCase):
+    """The production JevClient with a mock transport. No SDK process, no network."""
+
+    def test_counts_latency_and_budget_through_real_client(self):
         m = JevMetrics()
-        client = MeteredDecisionClient(inner, m, clock=Clock([0.0, 0.25, 1.0, 1.5]))
-        first = client.decide(state={"title": "t"}, questions={"q": object()}, failure_policy="abstain")
-        client.decide(state={"title": "u"}, questions={"q": object()})
-        self.assertIs(first.status, Status.SUCCESS)
-        self.assertEqual(inner.calls[0][2], "abstain")
-        self.assertIsNone(inner.calls[1][2])
+        client, transport = real_client(m, replies=[SUCCESS_REPLY, {"status": "api_error"}])
+        for _ in range(3):
+            client.decide(state={"title": "Fictional headline"}, questions=QUESTION)
         snap = m.snapshot()
-        self.assertEqual(snap["decisions"]["by_status"], {"success": 1, "timeout": 1})
+        self.assertEqual(snap["decisions"]["by_status"], {"api_error": 1, "budget_exhausted": 1, "success": 1})
+        self.assertEqual(snap["actions"]["fallback"], 3)  # shadow never applies
+        self.assertEqual(snap["budget"], {"used": 2, "limit": 2, "remaining": 0})
+        self.assertEqual(snap["latency_ms"]["count"], 3)
+        self.assertIsNotNone(snap["latency_ms"]["p95"])
+        self.assertEqual(snap["availability"], "degraded")
+        self.assertEqual(transport.request.call_count, 2)
+        self.assertEqual(client.metrics()["requests"], 2)
+
+    def test_hybrid_actions_and_setup_failures(self):
+        m = JevMetrics()
+        client, _ = real_client(m, mode="hybrid")
+        client.decide(state={}, questions=QUESTION)
+        missing = JevClient(JevSettings(enabled=True, mode="hybrid"), transport=Mock(),
+                            key_available=lambda: False, metrics=m)
+        missing.decide(state={}, questions=QUESTION)
+        snap = m.snapshot()
         self.assertEqual(snap["actions"]["apply"], 1)
-        self.assertEqual(snap["actions"]["fallback"], 1)
-        self.assertEqual(snap["latency_ms"]["p50"], 250.0)
-        self.assertEqual(snap["latency_ms"]["max"], 500.0)
-        self.assertEqual(snap["budget"], {"used": 2, "limit": 10, "remaining": 8})
-        self.assertEqual(client.metrics(), inner.metrics())
-        self.assertIs(client.inner, inner)
+        self.assertEqual(snap["decisions"]["by_status"], {"missing_key": 1, "success": 1})
 
-    def test_instrument_wraps_when_enabled(self):
-        inner = FakeClient([Result(Status.MISSING_KEY, "fallback")])
-        m = JevMetrics()
-        client = instrument(inner, m)
-        self.assertIsInstance(client, MeteredDecisionClient)
-        client.decide(state={}, questions={})
-        self.assertEqual(m.snapshot()["availability"], "unavailable")
+    def test_disabled_collector_changes_nothing(self):
+        results = []
+        for metrics in (None, NULL_METRICS, JevMetrics()):
+            client, _ = real_client(metrics)
+            results.append([client.decide(state={"t": i}, questions=QUESTION) for i in range(3)] + [client.metrics()])
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[0], results[2])
+        self.assertIsNone(real_client(NULL_METRICS)[0]._metrics)
 
-    def test_exception_is_counted_and_reraised(self):
-        inner = FakeClient([RuntimeError("boom")])
-        m = JevMetrics()
-        client = MeteredDecisionClient(inner, m, clock=Clock([0.0, 0.1]))
-        with self.assertRaises(RuntimeError):
-            client.decide(state={}, questions={})
-        snap = m.snapshot()
-        self.assertEqual(snap["decisions"]["by_status"], {"exception": 1})
-        self.assertEqual(snap["availability"], "unavailable")
-
-    def test_client_without_metrics_or_settings(self):
-        class Bare:
-            def decide(self, *, state, questions, failure_policy=None):
-                return SimpleNamespace(status="success", action="apply")
-
-        m = JevMetrics()
-        client = MeteredDecisionClient(Bare(), m)
-        client.decide(state={}, questions={})
-        self.assertEqual(client.metrics(), {})
-        self.assertIsNone(m.snapshot()["budget"]["used"])
+    def test_statuses_are_known_to_the_collector(self):
+        self.assertLessEqual({s.value for s in DecisionStatus}, jev_metrics.KNOWN_STATUSES)
 
     def test_snapshot_contains_no_request_content(self):
-        secret_title = "Confidential headline about Fictional Corp"
-        inner = FakeClient([Result(Status.SUCCESS, "apply", {"q": "answer-text"})])
         m = JevMetrics()
+        client, _ = real_client(m)
         with patch.dict(os.environ, {"TYPESAFE_API_KEY": "sk-test-not-a-real-key"}):
-            instrument(inner, m).decide(state={"title": secret_title}, questions={"q": "instructions"})
-        text = json.dumps(m.snapshot())
-        for fragment in (secret_title, "answer-text", "instructions", "sk-test"):
+            client.decide(state={"title": "Confidential headline about Fictional Corp"}, questions=QUESTION)
+        text = json.dumps(m.snapshot()) + m.summary_line()
+        for fragment in ("Confidential", "Fictional", "Is this relevant", "sk-test"):
             self.assertNotIn(fragment, text)
+
+
+def jev_config(**jev):
+    return {"JEV": {"enabled": True, "mode": "shadow", "request_budget": 3, "max_retries": 0, **jev}}
+
+
+class AppContextEntryPointTests(unittest.TestCase):
+    """AppContext builds the real client; cleanup() is the run-completion hook of NewsAnalyzer.run."""
+
+    def run_context(self, environ, config=None):
+        out = io.StringIO()
+        with patch.dict(os.environ, environ, clear=True), \
+                patch("trendradar.ai.jev_client.sdk_installed", return_value=True), \
+                patch("trendradar.ai.jev_client.ProcessTransport.request", return_value=SUCCESS_REPLY) as request, \
+                redirect_stdout(out):
+            ctx = AppContext(config or jev_config())
+            results = [ctx.jev_client.decide(state={"t": i}, questions=QUESTION) for i in range(2)]
+            ctx.cleanup()
+            ctx.cleanup()  # idempotent
+        return ctx, results, out.getvalue(), request
+
+    def test_default_off_identical_output_and_no_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp, "metrics.json")
+            off, off_results, off_out, _ = self.run_context({"TYPESAFE_API_KEY": "x",
+                                                            jev_metrics.ENV_FILE: str(target)})
+            self.assertIs(off.jev_metrics, NULL_METRICS)
+            self.assertIsNone(off.jev_client._metrics)
+            self.assertEqual(off_out, "")
+            self.assertFalse(target.exists())
+            on, on_results, on_out, _ = self.run_context({"TYPESAFE_API_KEY": "x", jev_metrics.ENV_ENABLE: "1"})
+            self.assertEqual(off_results, on_results)  # metrics never change decisions
+
+    def test_enabled_run_prints_summary_and_saves_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp, "out", "jev-metrics.json")
+            ctx, _, out, request = self.run_context({
+                "TYPESAFE_API_KEY": "sk-test-not-a-real-key", jev_metrics.ENV_ENABLE: "true",
+                jev_metrics.ENV_FILE: str(target),
+            })
+            self.assertIsInstance(ctx.jev_metrics, JevMetrics)
+            self.assertEqual(request.call_count, 2)
+            self.assertEqual(out.count("[Jev Metrics] availability=ok calls=2"), 1)
+            self.assertIn(f"Snapshot saved: {target}", out)
+            self.assertNotIn("sk-test", out)
+            data = json.loads(target.read_text(encoding="utf-8"))
+            self.assertEqual(data["decisions"]["successes"], 2)
+            self.assertEqual(data["budget"], {"used": 2, "limit": 3, "remaining": 1})
+            self.assertNotIn("sk-test", target.read_text(encoding="utf-8"))
+
+    def test_disabled_jev_with_metrics_on_reports_unavailable_without_requests(self):
+        ctx, results, out, request = self.run_context({jev_metrics.ENV_ENABLE: "1"},
+                                                      config={"JEV": {"enabled": False}})
+        self.assertEqual(request.call_count, 0)
+        self.assertTrue(all(r.status == DecisionStatus.DISABLED for r in results))
+        self.assertIn("availability=unavailable", out)
+
+    def test_save_failure_never_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            blocker = Path(tmp, "file")
+            blocker.write_text("x")
+            _, _, out, _ = self.run_context({jev_metrics.ENV_ENABLE: "1",
+                                             jev_metrics.ENV_FILE: str(blocker / "metrics.json")})
+            self.assertIn("Could not save the snapshot", out)
+
+
+class DoctorTests(unittest.TestCase):
+    def doctor_lines(self, environ):
+        results = []
+        with patch.dict(os.environ, environ, clear=True), redirect_stdout(io.StringIO()):
+            _check_with_config(results, {"JEV": {}})
+        return {name: (state, detail) for state, name, detail in results}
+
+    def test_doctor_reports_metrics_state_without_requests(self):
+        off = self.doctor_lines({})["Jev metrics"]
+        self.assertEqual(off[0], "pass")
+        self.assertTrue(off[1].startswith("Off"))
+        on = self.doctor_lines({jev_metrics.ENV_ENABLE: "1", jev_metrics.ENV_FILE: "output/jev/m.json"})["Jev metrics"]
+        self.assertIn("output/jev/m.json", on[1])
+        self.assertIn("no exporter", on[1])
+
+
+class PipelineAgreementTests(unittest.TestCase):
+    """Shadow-vs-LiteLLM agreement through the ordinary AIFilterPipeline.run entry point."""
+
+    def run_pipeline(self, metrics, fail_rss=False):
+        storage = FakeStorage()
+        pipeline = AIFilterPipeline(shadow_config(True), storage, lambda: datetime(2026, 12, 3, 9, 0),
+                                    jev_client=FakeClient(), jev_metrics=metrics)
+        with patch("trendradar.ai.filter_pipeline.AIFilter", FakeAIFilter), \
+                patch.object(FakeAIFilter, "fail_rss", fail_rss), redirect_stdout(io.StringIO()):
+            result = pipeline.run("interests.txt")
+            report = pipeline.convert_to_report_data(result, mode="daily")
+        return result, report, storage.writes
+
+    def test_agreement_recorded_and_outputs_unchanged(self):
+        m = JevMetrics()
+        self.assertEqual(self.run_pipeline(None), self.run_pipeline(m))
+        self.assertEqual(self.run_pipeline(NULL_METRICS), self.run_pipeline(None))
+        # 1: 11 vs 11, 2: tie resolves to 11 vs 12, 3: unmatched vs none, 5: 13 vs 13.
+        # Abstain, failures and the unknown RSS tag are not comparable.
+        self.assertEqual(m.snapshot()["drift"], {"agree": 3, "disagree": 1, "agreement_rate": 0.75})
+
+    def test_failed_baseline_batch_is_not_compared(self):
+        original = FakeAIFilter.classify_batch
+
+        def first_batch_fails(self, titles, tags, interests):
+            return None if titles and titles[0]["id"] == 1 else original(self, titles, tags, interests)
+
+        m = JevMetrics()
+        with patch.object(FakeAIFilter, "classify_batch", first_batch_fails):
+            self.run_pipeline(m)
+        # Headlines 1-3 had no LiteLLM decision this run; only headline 5 is comparable.
+        self.assertEqual(m.snapshot()["drift"], {"agree": 1, "disagree": 0, "agreement_rate": 1.0})
 
 
 class FileOutputTests(unittest.TestCase):
@@ -285,52 +359,13 @@ class FileOutputTests(unittest.TestCase):
         m.record_decision("success", "apply", 0.05)
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp, "nested", "jev-metrics.json")
-            written = flush(m, {jev_metrics.ENV_FILE: str(target)})
-            self.assertEqual(written, target)
+            self.assertEqual(flush(m, {jev_metrics.ENV_FILE: str(target)}), target)
             data = json.loads(target.read_text(encoding="utf-8"))
-            self.assertEqual(data["decisions"]["successes"], 1)
-            self.assertEqual(data["schema_version"], 1)
+            self.assertEqual((data["schema_version"], data["decisions"]["successes"]), (1, 1))
             self.assertEqual([p.name for p in target.parent.iterdir()], ["jev-metrics.json"])
             m.record_decision("timeout", "fallback")
             m.write_json(target)
             self.assertEqual(json.loads(target.read_text(encoding="utf-8"))["decisions"]["calls"], 2)
-
-
-class ClientCompatibilityTests(unittest.TestCase):
-    """Run against the real decision client when the build includes it (#23)."""
-
-    def _modules(self):
-        try:
-            return (importlib.import_module("trendradar.ai.jev_client"),
-                    importlib.import_module("trendradar.core.jev_config"))
-        except ImportError:
-            self.skipTest("trendradar.ai.jev_client is not in this build (pending #23)")
-
-    def test_known_statuses_cover_decision_client(self):
-        client_module, _ = self._modules()
-        values = {status.value for status in client_module.DecisionStatus}
-        self.assertLessEqual(values, jev_metrics.KNOWN_STATUSES)
-
-    def test_wraps_real_client_with_mock_transport(self):
-        client_module, config_module = self._modules()
-
-        class Transport:
-            def request(self, payload, timeout):
-                return {"status": "success", "answers": {"relevant": {"kind": "noul", "value": 0.9}}}
-
-        settings = config_module.JevSettings(enabled=True, mode="shadow", request_budget=2)
-        real = client_module.JevClient(settings, transport=Transport(), key_available=lambda: True)
-        m = JevMetrics()
-        client = instrument(real, m)
-        question = {"relevant": client_module.NoulQuestion("Is this relevant?")}
-        for _ in range(3):
-            client.decide(state={"title": "Fictional headline"}, questions=question)
-        snap = m.snapshot()
-        self.assertEqual(snap["decisions"]["by_status"], {"budget_exhausted": 1, "success": 2})
-        self.assertEqual(snap["actions"]["fallback"], 3)  # shadow mode never applies
-        self.assertEqual(snap["budget"], {"used": 2, "limit": 2, "remaining": 0})
-        self.assertEqual(snap["availability"], "degraded")
-        self.assertEqual(client.metrics()["requests"], 2)
 
 
 if __name__ == "__main__":

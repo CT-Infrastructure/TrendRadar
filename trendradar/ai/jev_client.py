@@ -169,8 +169,10 @@ def _answers(raw: Mapping, specs: Mapping, abstentions: Mapping) -> tuple[Decisi
 
 class JevClient:
     def __init__(self, settings: JevSettings, *, transport: SDKTransport | None = None,
-                 key_available: Callable[[], bool] | None = None):
+                 key_available: Callable[[], bool] | None = None, metrics: Any = None):
         self.settings = settings
+        # Optional local collector (trendradar.ai.jev_metrics). None or disabled records nothing.
+        self._metrics = metrics if metrics is not None and getattr(metrics, "enabled", False) else None
         self._transport = transport if transport is not None else ProcessTransport()
         self._injected = transport is not None
         self._key_available = key_available or (lambda: bool(os.environ.get("TYPESAFE_API_KEY", "").strip()))
@@ -212,6 +214,22 @@ class JevClient:
 
     def decide(self, *, state: Mapping[str, Any], questions: Mapping[str, Question],
                failure_policy: FailurePolicy | None = None) -> DecisionResult:
+        if self._metrics is None:
+            return self._decide(state, questions, failure_policy)
+        start = time.perf_counter()
+        try:
+            result = self._decide(state, questions, failure_policy)
+        except Exception:
+            self._metrics.record_decision("exception", None, time.perf_counter() - start)
+            raise
+        self._metrics.record_decision(result.status, result.action, time.perf_counter() - start)
+        with self._lock:
+            used = self._attempts
+        self._metrics.record_budget(used, self.settings.request_budget)
+        return result
+
+    def _decide(self, state: Mapping[str, Any], questions: Mapping[str, Question],
+                failure_policy: FailurePolicy | None) -> DecisionResult:
         policy = self.settings.failure_policy if failure_policy is None else failure_policy
         if policy not in ("fallback", "abstain"):
             raise ValueError("failure_policy must be fallback or abstain")

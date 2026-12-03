@@ -1,15 +1,14 @@
 """Local, opt-in operational metrics for Jev decisions.
 
 Nothing here sends data anywhere. Metrics are off by default: ``from_env`` returns
-``NULL_METRICS`` unless ``TRENDRADAR_JEV_METRICS`` is truthy, and ``instrument``
-returns the client unchanged when metrics are off, so the default path costs nothing.
-When enabled, counters live in process memory and can be written to a local JSON
-file (``TRENDRADAR_JEV_METRICS_FILE``). Snapshots hold counts, status labels and
-timings only: no headlines, answers, prompts or credentials.
+``NULL_METRICS`` unless ``TRENDRADAR_JEV_METRICS`` is truthy, and ``JevClient`` skips
+recording entirely when its collector is disabled. When enabled, counters live in
+process memory. ``AppContext.cleanup`` prints one summary line at the end of a run and,
+if ``TRENDRADAR_JEV_METRICS_FILE`` is set, writes a local JSON snapshot. Snapshots hold
+counts, status labels and timings only: no headlines, answers, prompts or credentials.
 
-This module depends on nothing else in the Jev integration. ``MeteredDecisionClient``
-wraps any object with the ``decide(*, state, questions, failure_policy=None)``
-interface and reads ``status`` and ``action`` from its result.
+Producers: ``JevClient.decide`` (status, action, latency, budget) and the AI filter's
+shadow step (agreement between Jev and the LiteLLM baseline).
 """
 
 from collections import Counter, deque
@@ -21,7 +20,7 @@ from pathlib import Path
 import tempfile
 import threading
 import time
-from typing import Any, Callable, Iterator, Mapping
+from typing import Any, Iterator, Mapping
 
 ENV_ENABLE = "TRENDRADAR_JEV_METRICS"
 ENV_FILE = "TRENDRADAR_JEV_METRICS_FILE"
@@ -67,9 +66,6 @@ class NullJevMetrics:
     def record_decision(self, status: Any, action: Any = None, latency_seconds: float | None = None) -> None:
         pass
 
-    def record_cache(self, hit: bool) -> None:
-        pass
-
     def record_budget(self, used: int, limit: int) -> None:
         pass
 
@@ -86,6 +82,9 @@ class NullJevMetrics:
     def write_json(self, path: str | os.PathLike) -> None:
         pass
 
+    def summary_line(self) -> str:
+        return ""
+
 
 NULL_METRICS = NullJevMetrics()
 
@@ -101,7 +100,6 @@ class JevMetrics:
         self._lock = threading.Lock()
         self._statuses: Counter = Counter()
         self._actions: Counter = Counter()
-        self._cache: Counter = Counter()
         self._agreement: Counter = Counter()
         self._latencies: deque = deque(maxlen=sample_size)
         self._latency_count = 0
@@ -126,10 +124,6 @@ class JevMetrics:
                 self._latency_count += 1
                 self._latency_total += latency
                 self._latency_max = max(self._latency_max, latency)
-
-    def record_cache(self, hit: bool) -> None:
-        with self._lock:
-            self._cache["hits" if hit else "misses"] += 1
 
     def record_budget(self, used: int, limit: int) -> None:
         if type(used) is not int or type(limit) is not int or used < 0 or limit < 0:
@@ -156,7 +150,6 @@ class JevMetrics:
         with self._lock:
             statuses = dict(sorted(self._statuses.items()))
             actions = dict(sorted(self._actions.items()))
-            cache = dict(self._cache)
             agreement = dict(self._agreement)
             sample = sorted(self._latencies)
             count, total, peak = self._latency_count, self._latency_total, self._latency_max
@@ -174,7 +167,6 @@ class JevMetrics:
             availability = "degraded"
         else:
             availability = "ok"
-        lookups = cache.get("hits", 0) + cache.get("misses", 0)
         compared = agreement.get("agree", 0) + agreement.get("disagree", 0)
 
         def ms(seconds: float | None) -> float | None:
@@ -198,11 +190,6 @@ class JevMetrics:
                 "abstain": actions.get("abstain", 0),
                 **({"other": actions["other"]} if "other" in actions else {}),
             },
-            "cache": {
-                "hits": cache.get("hits", 0),
-                "misses": cache.get("misses", 0),
-                "hit_rate": None if lookups == 0 else round(cache.get("hits", 0) / lookups, 6),
-            },
             "budget": {
                 "used": used,
                 "limit": limit,
@@ -223,6 +210,24 @@ class JevMetrics:
             },
         }
 
+    def summary_line(self) -> str:
+        """One log line of counts and timings. Contains no request content."""
+        snap = self.snapshot()
+        d, a, lat, budget = snap["decisions"], snap["actions"], snap["latency_ms"], snap["budget"]
+        parts = [
+            f"availability={snap['availability']}",
+            f"calls={d['calls']}", f"success={d['successes']}", f"abstain={d['abstentions']}",
+            f"parse_errors={d['parse_errors']}", f"unavailable={d['unavailable']}",
+            f"apply={a['apply']}", f"fallback={a['fallback']}",
+        ]
+        if budget["used"] is not None:
+            parts.append(f"budget={budget['used']}/{budget['limit']}")
+        if lat["count"]:
+            parts.append(f"p50={lat['p50']}ms p95={lat['p95']}ms")
+        if snap["drift"]["agreement_rate"] is not None:
+            parts.append(f"agreement={snap['drift']['agreement_rate']}")
+        return "[Jev Metrics] " + " ".join(parts)
+
     def write_json(self, path: str | os.PathLike) -> None:
         """Atomically replace ``path`` with the current snapshot."""
         target = Path(path)
@@ -241,45 +246,6 @@ class JevMetrics:
             raise
 
 
-class MeteredDecisionClient:
-    """Record status, action, latency and budget for each ``decide`` call of a wrapped client."""
-
-    def __init__(self, inner: Any, metrics: JevMetrics, *, clock: Callable[[], float] = time.perf_counter):
-        self._inner = inner
-        self._metrics = metrics
-        self._clock = clock
-
-    @property
-    def inner(self) -> Any:
-        return self._inner
-
-    def decide(self, *, state: Mapping[str, Any], questions: Mapping[str, Any], failure_policy: Any = None):
-        start = self._clock()
-        try:
-            result = self._inner.decide(state=state, questions=questions, failure_policy=failure_policy)
-        except Exception:
-            self._metrics.record_decision("exception", None, self._clock() - start)
-            raise
-        self._metrics.record_decision(getattr(result, "status", "other"), getattr(result, "action", None),
-                                      self._clock() - start)
-        self._record_budget()
-        return result
-
-    def metrics(self) -> dict:
-        inner_metrics = getattr(self._inner, "metrics", None)
-        return inner_metrics() if callable(inner_metrics) else {}
-
-    def _record_budget(self) -> None:
-        settings = getattr(self._inner, "settings", None)
-        limit = getattr(settings, "request_budget", None)
-        try:
-            used = self.metrics().get("requests")
-        except Exception:
-            return
-        if isinstance(used, int) and isinstance(limit, int):
-            self._metrics.record_budget(used, limit)
-
-
 def metrics_enabled(environ: Mapping[str, str] | None = None) -> bool:
     env = os.environ if environ is None else environ
     return env.get(ENV_ENABLE, "").strip().lower() in _TRUTHY
@@ -290,13 +256,6 @@ def from_env(environ: Mapping[str, str] | None = None) -> JevMetrics | NullJevMe
     return JevMetrics() if metrics_enabled(environ) else NULL_METRICS
 
 
-def instrument(client: Any, metrics: JevMetrics | NullJevMetrics) -> Any:
-    """Wrap ``client`` when metrics are on. Otherwise return it unchanged."""
-    if not metrics.enabled or client is None:
-        return client
-    return MeteredDecisionClient(client, metrics)
-
-
 def flush(metrics: JevMetrics | NullJevMetrics, environ: Mapping[str, str] | None = None) -> Path | None:
     """Write the snapshot to ``TRENDRADAR_JEV_METRICS_FILE`` if metrics are on and a path is set."""
     env = os.environ if environ is None else environ
@@ -305,3 +264,13 @@ def flush(metrics: JevMetrics | NullJevMetrics, environ: Mapping[str, str] | Non
         return None
     metrics.write_json(path)
     return Path(path)
+
+
+def doctor_detail(environ: Mapping[str, str] | None = None) -> str:
+    """Doctor line. Reads only the two metrics variables; sends nothing."""
+    env = os.environ if environ is None else environ
+    if not metrics_enabled(env):
+        return f"Off ({ENV_ENABLE} unset). No metrics are recorded."
+    path = env.get(ENV_FILE, "").strip()
+    target = f"snapshot file {path}" if path else f"summary line only ({ENV_FILE} unset)"
+    return f"On. Local only, no exporter; written at the end of each run: {target}."
