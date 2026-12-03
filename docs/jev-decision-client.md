@@ -1,4 +1,4 @@
-# Optional Jev decisions
+# Jev decision client and SDK transport
 
 TrendRadar uses one decision client per run. The installation and the top-level `jev` settings are independent of LiteLLM. With the shipped configuration, TrendRadar makes no Jev requests. Enabling the adapter makes it available to features that explicitly call it.
 

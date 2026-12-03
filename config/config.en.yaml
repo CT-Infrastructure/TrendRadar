@@ -349,7 +349,7 @@ storage:
     days: 7                           # Pull the last N days of data
 
 
-# Optional TypeSafe decisions. Installation: docs/jev-decisions.md.
+# Optional TypeSafe decisions. Installation: docs/jev-decision-client.md.
 # Set TYPESAFE_API_KEY only in the server environment.
 # Shadow records decisions for callers to inspect. Hybrid permits callers to apply them.
 jev:
