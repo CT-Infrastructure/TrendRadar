@@ -35,9 +35,18 @@ reader Markdown 256 KiB, gzip inflated size included), media type, total time an
   single-label or internal name, or a non-standard port) is trusted for that exact origin, so a
   self-hosted bridge such as a local RSSHub keeps working. A public configured host gets every
   public-address check. Redirects to any other origin must be public.
-- With a proxy (`rss.use_proxy`, otherwise `HTTP(S)_PROXY` honoring `NO_PROXY`, as before) the
-  hostname is sent to the proxy, which then owns DNS resolution and egress policy. Only
-  `http://` and `https://` proxies are supported.
+- With a proxy (`rss.use_proxy`, otherwise `HTTP(S)_PROXY` honoring `NO_PROXY`, as before), every
+  hop that is not the operator's configured feed origin is still resolved locally, must resolve only
+  to public addresses, and is pinned: the proxy is asked to reach that checked address (CONNECT to
+  the address for HTTPS, with SNI and certificate checks against the hostname; an absolute request
+  to the address for HTTP). Proxy credentials still go only to the proxy, and nothing bypasses it.
+  Only `http://` and `https://` proxies are supported.
+- Operator deployment policy for proxy mode: the host needs working DNS for public news names. If
+  local DNS cannot resolve them, or answers with non-public addresses, untrusted fetches fail closed
+  instead of letting the proxy resolve. If local DNS returns a wrong public address, the pinned
+  request fails certificate verification for HTTPS. Only a configured non-public feed origin (for
+  example a self-hosted RSS bridge) is sent to the proxy by name, because the operator configured
+  both it and the proxy.
 - Without a header charset, XML `encoding` and HTML `<meta charset>` declarations are honored.
 - The Jina reader endpoint is fixed, never follows redirects, and is the only party that receives
   the Jina API key.
@@ -57,10 +66,10 @@ fingerprint and source reference. A forensic retention store needs an owner deci
 - The open Jev shadow classifier (PR #26) sends headlines to Jev in its own state field and is not
   routed through this screening; it records observations only.
 - Model output (translations, analysis) is not screened before it is rendered in reports.
-- `public_http.py` imports `urllib3` and `certifi`. They are not declared directly; the frozen
-  `uv.lock` pins them (urllib3 2.5.0, certifi 2025.10.5) as declared requirements of the pinned
-  `requests`. Declaring them directly needs a `uv lock` run, which would also touch the lock that
-  PR #23 changes.
+- `urllib3` 2.5.0 and `certifi` 2025.10.5 are declared directly at their already-locked versions.
+  Combined with PR #23, `uv.lock` conflicts textually next to #23's `tenacity` entries. Resolve it by
+  taking #23's lock and adding the four `urllib3`/`certifi` metadata lines; `uv lock --check` passes.
+  A full `uv lock` re-resolve would also merge #23's two `idna` versions into one.
 
 ## Integration notes
 

@@ -25,6 +25,9 @@ class FakeResponse:
         chunk, self._body = self._body[:amt], self._body[amt:]
         return chunk
 
+    def close(self):
+        pass
+
 
 class Stub:
     def __init__(self, responses, answers=None):
@@ -201,15 +204,100 @@ class ConfiguredOriginAndProxyTests(unittest.TestCase):
         doc = fetch(stub.reader(), url, media_types=FEED_TYPES, trusted_origin=url)
         self.assertEqual(doc.url, "http://xn--fsqu00a.lan:8080/feed")
 
-    def test_proxy_mode_leaves_resolution_to_the_operator_proxy(self):
+    PROXY = "http://proxy.example:3128"
+
+    def test_proxy_mode_pins_the_checked_public_address(self):
         stub = Stub([FakeResponse(200, {"Content-Type": "text/xml"}, b"<rss/>")])
-        fetch(stub.reader(proxy="http://proxy.example:3128"), "https://example.com/rss", media_types=FEED_TYPES)
-        self.assertEqual(stub.resolved, [])
+        fetch(stub.reader(proxy=self.PROXY), "https://example.com/rss", media_types=FEED_TYPES)
+        self.assertEqual(stub.resolved, [("example.com", 443)])
         url, address, kwargs = stub.opened[0]
-        self.assertEqual((url, address, kwargs["proxy"]), ("https://example.com/rss", None, "http://proxy.example:3128"))
-        # Article-controlled URL policy is still syntactic and public-only in proxy mode.
+        self.assertEqual((url, address, kwargs["proxy"]), ("https://example.com/rss", PUBLIC_ADDR, self.PROXY))
+
+    def test_proxy_mode_fails_closed_without_public_answers(self):
+        for answers in (["10.0.0.5"], [PUBLIC_ADDR, "127.0.0.1"], []):
+            with self.subTest(answers=answers):
+                stub = Stub([], {"example.com": answers})
+                with self.assertRaises(FetchError):
+                    fetch(stub.reader(proxy=self.PROXY), "https://example.com/a")
+                self.assertEqual(stub.opened, [])
         with self.assertRaises(FetchError):
-            fetch(Stub([]).reader(proxy="http://proxy.example:3128"), "http://169.254.169.254/")
+            fetch(Stub([]).reader(proxy=self.PROXY), "http://169.254.169.254/")
+
+    def test_proxy_mode_checks_every_redirect_hop(self):
+        stub = Stub([FakeResponse(302, {"Location": "https://other.example.org/x"})],
+                    {"other.example.org": ["10.1.2.3"]})
+        with self.assertRaises(FetchError):
+            fetch(stub.reader(proxy=self.PROXY), "https://example.com/a")
+        self.assertEqual(len(stub.opened), 1)
+        stub = Stub([FakeResponse(302, {"Location": "https://other.example.org/x"}),
+                     FakeResponse(200, {"Content-Type": "text/plain"}, b"ok")])
+        doc = fetch(stub.reader(proxy=self.PROXY), "https://example.com/a")
+        self.assertEqual(doc.url, "https://other.example.org/x")
+        self.assertEqual([o[1] for o in stub.opened], [PUBLIC_ADDR, PUBLIC_ADDR])
+        self.assertEqual(stub.resolved, [("example.com", 443), ("other.example.org", 443)])
+
+    def test_proxy_mode_sends_operator_configured_private_origin_by_name(self):
+        stub = Stub([FakeResponse(302, {"Location": "https://news.example.com/r"}),
+                     FakeResponse(200, {"Content-Type": "text/xml"}, b"<rss/>")])
+        url = "http://rsshub:1200/feed"
+        fetch(stub.reader(proxy=self.PROXY), url, media_types=FEED_TYPES, trusted_origin=url)
+        # The configured origin goes to the proxy by name; the public redirect target is pinned.
+        self.assertEqual([o[1] for o in stub.opened], [None, PUBLIC_ADDR])
+        self.assertEqual(stub.resolved, [("news.example.com", 443)])
+
+
+class ProxyTransportTests(unittest.TestCase):
+    """The real _open with a fake ProxyManager: what the proxy is asked to reach. No socket opens."""
+
+    def run_open(self, url, address, proxy="http://user:secret@proxy.example:3128"):
+        from trendradar.crawler import public_http
+        seen = {}
+
+        class FakeProxyManager:
+            def __init__(self, proxy_url, proxy_headers=None, **kw):
+                seen.update(proxy_url=proxy_url, proxy_headers=proxy_headers, pool_kw=kw)
+
+            def urlopen(self, method, target, headers=None, **kw):
+                seen.update(target=target, headers=headers)
+                return FakeResponse(200, {"Content-Type": "text/plain"}, b"ok")
+
+            def clear(self):
+                pass
+
+        class NoDirectPool:
+            def __init__(self, *a, **kw):
+                raise AssertionError("a proxied request must not use a direct pool")
+
+        with patch.object(public_http.urllib3, "ProxyManager", FakeProxyManager), \
+                patch.object(public_http.urllib3, "PoolManager", NoDirectPool):
+            with public_http._open(url, address, method="GET", body=None, headers={"Authorization": "Bearer inert"},
+                                   timeout=5, proxy=proxy) as response:
+                self.assertEqual(response.status, 200)
+        return seen
+
+    def test_https_tunnel_targets_the_pinned_address_and_verifies_the_hostname(self):
+        seen = self.run_open("https://news.example.com/a?b=1", PUBLIC_ADDR)
+        self.assertEqual(seen["target"], f"https://{PUBLIC_ADDR}/a?b=1")
+        self.assertEqual(seen["headers"]["Host"], "news.example.com")
+        self.assertEqual(seen["pool_kw"]["server_hostname"], "news.example.com")
+        self.assertEqual(seen["pool_kw"]["assert_hostname"], "news.example.com")
+        self.assertEqual(seen["pool_kw"]["cert_reqs"], "CERT_REQUIRED")
+        # Proxy credentials go only to the proxy; the origin request keeps its own headers.
+        self.assertIn("proxy-authorization", {k.lower() for k in seen["proxy_headers"]})
+        self.assertNotIn("proxy-authorization", {k.lower() for k in seen["headers"]})
+        self.assertEqual(seen["headers"]["Authorization"], "Bearer inert")
+
+    def test_http_forwarding_targets_the_pinned_address(self):
+        seen = self.run_open("http://news.example.com/a", PUBLIC_ADDR, proxy="http://proxy.example:3128")
+        self.assertEqual(seen["target"], f"http://{PUBLIC_ADDR}/a")
+        self.assertEqual(seen["headers"]["Host"], "news.example.com")
+        self.assertNotIn("server_hostname", seen["pool_kw"])
+        self.assertIsNone(seen["proxy_headers"])
+
+    def test_operator_origin_is_sent_by_name(self):
+        seen = self.run_open("http://rsshub:1200/feed", None, proxy="http://proxy.example:3128")
+        self.assertEqual(seen["target"], "http://rsshub:1200/feed")
+        self.assertNotIn("server_hostname", seen["pool_kw"])
 
 
 class ArticleReaderTests(unittest.TestCase):
@@ -257,6 +345,16 @@ class ArticleReaderTests(unittest.TestCase):
                 self.assertFalse(result["success"])
                 self.assertEqual(result["error"]["code"], "INVALID_PARAMETER")
                 self.assertEqual(stub.opened, [])
+
+    def test_reader_endpoint_is_pinned_through_a_proxy(self):
+        stub = Stub([FakeResponse(200, {"Content-Type": "text/markdown"}, b"Ordinary report.")])
+        tools = self.Tools(jina_api_key="inert-key", reader=stub.reader(proxy="http://proxy.example:3128"))
+        tools._throttle = lambda: None
+        self.assertTrue(tools.read_article("https://news.example.com/a")["success"])
+        url, address, kwargs = stub.opened[0]
+        self.assertEqual((address, kwargs["proxy"]), (PUBLIC_ADDR, "http://proxy.example:3128"))
+        self.assertEqual(stub.resolved, [("r.jina.ai", 443)])
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer inert-key")
 
     def test_environment_proxy_respects_no_proxy(self):
         from mcp_server.tools import article_reader

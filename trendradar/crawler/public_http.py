@@ -1,8 +1,12 @@
 """Bounded public news downloads.
 
-Direct mode resolves DNS once per hop, requires every answer to be public and dials that
-checked address while keeping the hostname for SNI and certificate checks. Proxy mode sends
-the canonical hostname to the operator's proxy, which then owns resolution and egress policy.
+Every hop that is not the operator's own configured feed origin is resolved once, every answer
+must be public, and the request is pinned to that checked address while the hostname is kept for
+SNI and certificate checks. With a configured proxy the same pinned address is what the proxy is
+asked to reach (CONNECT to the address for HTTPS, an absolute request to it for HTTP), so the
+proxy cannot be steered to a different destination by its own resolution. Only an operator
+configured, non-public feed origin is sent to the proxy by name. A hop that cannot be resolved
+to public addresses fails closed; nothing is ever sent around the configured proxy.
 """
 
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
@@ -287,7 +291,8 @@ class PublicNewsReader:
         self.proxy = proxy or None
 
     def _address(self, url, trusted, deadline, proxy):
-        if proxy:
+        if proxy and trusted:
+            # The operator configured both this feed origin and the proxy; the proxy resolves it.
             return None
         parts = urlsplit(url)
         port = parts.port or (443 if parts.scheme == "https" else 80)
