@@ -69,7 +69,8 @@ class AppContext:
         html = ctx.generate_html_report(stats, total_titles, ...)
     """
 
-    def __init__(self, config: Dict[str, Any], *, jev_client: DecisionClient | None = None):
+    def __init__(self, config: Dict[str, Any], *, jev_client: DecisionClient | None = None,
+                 jev_shadow_recorder: Any = None):
         """
         初始化应用上下文
 
@@ -83,6 +84,8 @@ class AppContext:
         self.jev_client: DecisionClient = jev_client if jev_client is not None else JevClient(
             JevSettings.from_mapping(config.get("JEV"))
         )
+        # Observe-only headline classification results (ai_filter.jev_shadow). Never read by reports.
+        self.jev_shadow_recorder = jev_shadow_recorder
 
     # === 配置访问 ===
 
@@ -507,11 +510,27 @@ class AppContext:
     # === AI 智能筛选 ===
 
     def _get_ai_filter_pipeline(self) -> "AIFilterPipeline":
+        storage = self.get_storage_manager()
+        if self.jev_shadow_recorder is None and self.config.get("AI_FILTER", {}).get("JEV_SHADOW") is True:
+            self.jev_shadow_recorder = self._default_jev_shadow_recorder(storage)
         return AIFilterPipeline(
             config=self.config,
-            storage_manager=self.get_storage_manager(),
+            storage_manager=storage,
             get_time_func=self.get_time,
+            jev_client=self.jev_client,
+            jev_shadow_recorder=self.jev_shadow_recorder,
         )
+
+    def _default_jev_shadow_recorder(self, storage):
+        """Use the #4 decision ledger when this build has it; otherwise keep run-scoped observations."""
+        from trendradar.ai.jev_shadow import InMemoryShadowRecorder, StorageShadowRecorder
+        from trendradar.core.jev_config import SDK_VERSION
+        try:
+            if StorageShadowRecorder.available(storage):
+                return StorageShadowRecorder(storage, model_version=f"typesafe-sdk-{SDK_VERSION}")
+        except Exception:
+            pass
+        return InMemoryShadowRecorder()
 
     def run_ai_filter(self, interests_file: Optional[str] = None) -> Optional[AIFilterResult]:
         """执行 AI 智能筛选完整流程"""

@@ -216,6 +216,11 @@ ai_filter:
   # Tag update prompt template (AI compares old vs new tags when interests change)
   update_tags_prompt_file: "update_tags_prompt.txt"
 
+  # Jev shadow classification (observe only; never changes results or notifications).
+  # Runs only when this is true AND jev.enabled is true with jev.mode shadow or hybrid.
+  jev_shadow: false
+  jev_shadow_importance: true             # also ask for a newsworthiness Score in the same call
+
 
 # ===============================================================
 # 5. Push Content Control
