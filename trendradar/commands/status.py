@@ -5,6 +5,7 @@ from typing import Dict
 
 from trendradar import __version__
 from trendradar.core.jev_config import JevSettings, diagnosis
+from trendradar.core.ai_routing_config import AIRoutingSettings, diagnosis as routing_diagnosis
 from trendradar.context import AppContext
 
 
@@ -16,6 +17,8 @@ def handle_status_commands(config: Dict) -> None:
     print(f"TrendRadar v{__version__} Schedule status")
     _, jev_detail = diagnosis(JevSettings.from_mapping(config.get("JEV")))
     print(f"Jev decisions: {jev_detail}")
+    _, routing_detail = routing_diagnosis(AIRoutingSettings.from_mapping(config.get("AI_ROUTING")))
+    print(f"AI model routing: {routing_detail}")
     print("=" * 60)
 
     try:

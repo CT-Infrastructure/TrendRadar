@@ -25,10 +25,12 @@ class AIFilterPipeline:
         config: Dict[str, Any],
         storage_manager: Any,
         get_time_func: Callable,
+        router: Any = None,
     ):
         self.config = config
         self.storage = storage_manager
         self.get_time = get_time_func
+        self.router = router  # optional run-scoped AIRouter (ai_routing)
 
         self._ai_config = config.get("AI", {})
         self._filter_config = config.get("AI_FILTER", {})
@@ -74,7 +76,7 @@ class AIFilterPipeline:
         """
         filter_config = self._filter_config
 
-        ai_filter = AIFilter(self._ai_config, filter_config, self.get_time, self._debug)
+        ai_filter = AIFilter(self._ai_config, filter_config, self.get_time, self._debug, router=self.router)
 
         configured_interests = interests_file or filter_config.get("INTERESTS_FILE")
         effective_interests_file = configured_interests or "ai_interests.txt"

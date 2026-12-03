@@ -14,6 +14,7 @@ import yaml
 
 from .config import parse_multi_account_config, validate_paired_configs
 from .jev_config import JevSettings
+from .ai_routing_config import AIRoutingSettings
 from trendradar.utils.time import DEFAULT_TIMEZONE
 
 
@@ -274,6 +275,16 @@ def _load_ai_config(config_data: Dict) -> Dict:
         "FALLBACK_MODELS": ai_config.get("fallback_models", []),
         "EXTRA_PARAMS": ai_config.get("extra_params", {}),
     }
+
+
+def _load_ai_routing_config(config_data: Dict) -> Dict:
+    """加载模型路由与预算配置。关闭时不校验其余字段，保证回滚开关始终可用。"""
+    raw = config_data.get("ai_routing")
+    override = _get_env_bool("AI_ROUTING_ENABLED")
+    enabled = override if override is not None else (isinstance(raw, dict) and raw.get("enabled") is True)
+    if not enabled:
+        return AIRoutingSettings().as_mapping()
+    return AIRoutingSettings.from_mapping(raw, enabled_override=True).as_mapping()
 
 
 def _load_ai_analysis_config(config_data: Dict) -> Dict:
@@ -584,6 +595,8 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
 
     # AI 分析配置
     config["AI_ANALYSIS"] = _load_ai_analysis_config(config_data)
+    # 可选的模型路由与预算（默认关闭；AI_ROUTING_ENABLED=false 可立即回滚）
+    config["AI_ROUTING"] = _load_ai_routing_config(config_data)
 
     # AI 翻译配置
     config["AI_TRANSLATION"] = _load_ai_translation_config(config_data)

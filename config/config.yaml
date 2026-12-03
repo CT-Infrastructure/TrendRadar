@@ -451,6 +451,47 @@ ai_analysis:
 
 
 # ===============================================================
+# 9.5 AI Analysis Routing and Budgets (optional; off by default)
+#
+# Routes AI analysis to operator-approved LiteLLM models. Jev, when enabled, may
+# only choose a route label (skip, lightweight, standard, deep, review_required).
+# Models, limits, credentials and endpoints always come from this file and the ai section.
+# Inert until the operator fills in ALL of: allowed_models, a route model, its
+# limits, a price for every routed model, and every per_run / per_period budget.
+# Any gap means no routed AI request is made. Rollback: enabled: false, or
+# AI_ROUTING_ENABLED=false in the environment. Details: docs/ai-routing.md
+# ===============================================================
+ai_routing:
+  enabled: false
+  use_jev: true                     # ask the jev decision client for a route (needs jev.mode: hybrid to apply)
+  allowed_models: []                # OPERATOR: approved provider/model identifiers; empty = no AI calls
+  fallback_route: "skip"            # used on Jev outage, unknown route or exhausted budget
+  deep_requires_high_significance: true
+  allow_jev_skip: false             # false: Jev "skip" with content becomes lightweight
+  filter_route: "lightweight"       # fixed route for ai_filter calls (Jev not asked; budgets apply)
+  translation_route: "lightweight"  # fixed route for ai_translation calls
+  chars_per_token: 1.0              # conservative input estimate for budget checks
+  routes:                           # OPERATOR: model must appear in allowed_models
+    lightweight:      {model: "", fallback_models: [], max_news: 0, max_output_tokens: 0, timeout_seconds: 0, num_retries: 0}
+    standard:         {model: "", fallback_models: [], max_news: 0, max_output_tokens: 0, timeout_seconds: 0, num_retries: 0}
+    deep:             {model: "", fallback_models: [], max_news: 0, max_output_tokens: 0, timeout_seconds: 0, num_retries: 0}
+    review_required:  {model: "", fallback_models: [], max_news: 0, max_output_tokens: 0, timeout_seconds: 0, num_retries: 0}
+  prices: {}                        # OPERATOR: "provider/model": {input_per_million_usd: N, output_per_million_usd: N}
+  per_run:                          # OPERATOR: 0 = nothing allowed
+    max_calls: 0
+    max_tokens: 0
+    max_cost_usd: 0
+    max_latency_seconds: 0
+  per_period:                       # OPERATOR: 0 = nothing allowed; persisted in ledger_file
+    max_calls: 0
+    max_tokens: 0
+    max_cost_usd: 0
+  period_scope: "day"               # day or schedule_period (date + schedule period key)
+  ledger_file: "output/ai_routing/budget_ledger.json"
+  audit_file: "output/ai_routing/audit.jsonl"
+
+
+# ===============================================================
 # 10. AI Translation (model config is in the ai section above)
 #
 # Translates push titles; does not cover AI analysis content
