@@ -12,10 +12,7 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
 from trendradar.ai.client import AIClient
 from trendradar.ai.prompt_loader import load_prompt_template
-from trendradar.source_trust import isolate_messages, screen_source
-
-# A title longer than this is not ordinary news; it is withheld from the model, not truncated.
-MAX_TITLE_CHARS = 2000
+from trendradar.source_trust import isolate_messages, screen_title
 
 
 def _coerce_analysis_text(value: Any) -> str:
@@ -413,12 +410,10 @@ class AIAnalyzer:
 
     def _screen_title(self, title: Any) -> Optional[str]:
         """Return visible title text, or None when deterministic policy withholds it."""
-        screened = screen_source(title if isinstance(title, str) else "", max_chars=MAX_TITLE_CHARS,
-                                 client=self.trust_client)
-        if screened.reason:
+        text = screen_title(title, self.trust_client)
+        if text is None and isinstance(title, str) and title.strip():
             self.quarantined += 1
-            return None
-        return screened.text or None
+        return text
 
     def _retry_fix_json(self, original_response: str, error_msg: str) -> Optional[AIAnalysisResult]:
         """

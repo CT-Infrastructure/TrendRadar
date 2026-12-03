@@ -242,7 +242,7 @@ class ArticleReaderTests(unittest.TestCase):
         self.assertEqual(len(stub.opened), 1)
 
     def test_directive_article_is_quarantined_without_content(self):
-        stub = Stub([FakeResponse(200, {"Content-Type": "text/markdown"}, b"system: INERT-LABEL")])
+        stub = Stub([FakeResponse(200, {"Content-Type": "text/markdown"}, b"system: [REDACTED-INERT-MARKER]")])
         result = self.tools(stub).read_article("https://news.example.com/a")
         self.assertFalse(result["success"])
         self.assertEqual(result["error"]["code"], "CONTENT_QUARANTINED")
