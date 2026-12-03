@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+"""Run the offline Jev shadow evaluation. See docs/jev-evaluation.md."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from trendradar.ai.jev_evaluation import main  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(main())

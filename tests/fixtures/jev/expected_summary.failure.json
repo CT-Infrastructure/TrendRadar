@@ -1,0 +1,60 @@
+{
+  "arms": {
+    "jev": {
+      "abstain_rate": 0.0536,
+      "accuracy": 0.7679,
+      "cost_usd_per_1k_items": 0.149982,
+      "ece_5bin": 0.194,
+      "fallback_rate": 0.0357,
+      "false_alert_rate": 0.25,
+      "latency_ms_p50": 686.09,
+      "latency_ms_p95": 1186.083,
+      "macro_f1": 0.7553,
+      "projected_daily_cost_usd": 0.749911,
+      "relevance_f1": 0.9067,
+      "requests_per_item": 1.0,
+      "silent_failure_rate": 0.0,
+      "tokens_per_item": 230.5357,
+      "top_priority_recall": 0.75
+    },
+    "keyword": {
+      "abstain_rate": 0.0,
+      "accuracy": 0.7857,
+      "cost_usd_per_1k_items": 0.0,
+      "ece_5bin": null,
+      "fallback_rate": 0.0,
+      "false_alert_rate": 0.3,
+      "latency_ms_p50": 0.0,
+      "latency_ms_p95": 0.0,
+      "macro_f1": 0.7817,
+      "projected_daily_cost_usd": 0.0,
+      "relevance_f1": 0.8947,
+      "requests_per_item": 0.0,
+      "silent_failure_rate": 0.0,
+      "tokens_per_item": 0.0,
+      "top_priority_recall": 1.0
+    },
+    "litellm": {
+      "abstain_rate": 0.0,
+      "accuracy": 0.75,
+      "cost_usd_per_1k_items": 0.031907,
+      "ece_5bin": 0.1445,
+      "fallback_rate": 0.1429,
+      "false_alert_rate": 0.25,
+      "latency_ms_p50": 1119.088,
+      "latency_ms_p95": 2274.937,
+      "macro_f1": 0.7375,
+      "projected_daily_cost_usd": 0.159536,
+      "relevance_f1": 0.8767,
+      "requests_per_item": 0.125,
+      "silent_failure_rate": 0.0,
+      "tokens_per_item": 86.75,
+      "top_priority_recall": 0.625
+    }
+  },
+  "evidence": "simulated",
+  "fixture_sha256": "a5e9751a3b4a113330d13ba02eac76dd7258588ae60291584901f21605952c8d",
+  "litellm_invalid_json_handling": "failure",
+  "schema_version": 1,
+  "seed": 20261203
+}
