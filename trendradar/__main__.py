@@ -814,11 +814,17 @@ class NewsAnalyzer:
         rss_items: Optional[List[Dict]],
         rss_new_items: Optional[List[Dict]],
         new_titles: Optional[Dict],
+        id_to_name: Optional[Dict],
+        standalone_data: Optional[Dict],
         mode: str,
         schedule: Optional[ResolvedSchedule],
-    ) -> Tuple[List[Dict], Optional[List[Dict]], Optional[List[Dict]], bool]:
+    ) -> Tuple[List[Dict], Optional[List[Dict]], Optional[List[Dict]], Optional[Dict], Optional[Dict], bool]:
         """
         Route scored items (opt-in), send urgent alerts, and prune no_push items from the digest.
+
+        Pruning covers every pushed digest section (hotlist stats, hotlist new titles, RSS stats,
+        RSS new items, standalone). The HTML report and storage are produced earlier and keep
+        every item.
 
         Only runs when notification_policy.enabled is true. On any error the digest is sent
         unchanged and no urgent alert is sent.
@@ -832,7 +838,9 @@ class NewsAnalyzer:
             configured_channel_names,
             deliver_urgent,
             index_report_titles,
+            prune_new_titles,
             prune_report_groups,
+            prune_standalone,
             summarize_for_log,
         )
 
@@ -870,15 +878,17 @@ class NewsAnalyzer:
             print(f"[NotificationPolicy] {summarize_for_log(result, attempts)}")
         except Exception as exc:
             print(f"[NotificationPolicy] Policy failed ({type(exc).__name__}); sending the digest unchanged")
-            return stats, rss_items, rss_new_items, has_digest
+            return stats, rss_items, rss_new_items, new_titles, standalone_data, has_digest
 
         if cfg.digest_excludes_no_push:
             muted = [d.article_key for d in result.by_route(Route.NO_PUSH)]
             stats = prune_report_groups(stats, "hotlist", muted) or []
             rss_items = prune_report_groups(rss_items, "rss", muted)
             rss_new_items = prune_report_groups(rss_new_items, "rss", muted)
+            new_titles = prune_new_titles(new_titles, id_to_name, muted)
+            standalone_data = prune_standalone(standalone_data, muted)
             has_digest = self._has_valid_content(stats, new_titles) or bool(rss_items)
-        return stats, rss_items, rss_new_items, has_digest
+        return stats, rss_items, rss_new_items, new_titles, standalone_data, has_digest
 
     def _send_notification_if_needed(
         self,
@@ -917,8 +927,11 @@ class NewsAnalyzer:
             # 通知策略（JV-08）：默认关闭，关闭时以下流程与原来完全一致
             policy = NotificationPolicy(load_policy_config(cfg.get("NOTIFICATION_POLICY")))
             if policy.enabled:
-                stats, rss_items, rss_new_items, has_digest = self._apply_notification_policy(
-                    policy, stats, rss_items, rss_new_items, new_titles, mode, schedule
+                (
+                    stats, rss_items, rss_new_items, new_titles, standalone_data, has_digest
+                ) = self._apply_notification_policy(
+                    policy, stats, rss_items, rss_new_items, new_titles, id_to_name,
+                    standalone_data, mode, schedule,
                 )
                 news_count = sum(len(stat.get("titles", [])) for stat in stats) if stats else 0
                 rss_count = sum(stat.get("count", 0) for stat in rss_items) if rss_items else 0

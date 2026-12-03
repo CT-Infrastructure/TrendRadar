@@ -777,6 +777,58 @@ def prune_report_groups(
     return pruned
 
 
+def prune_new_titles(
+    new_titles: Optional[Dict[str, Dict[str, Any]]],
+    id_to_name: Optional[Mapping[str, str]],
+    excluded_keys: Iterable[str],
+) -> Optional[Dict[str, Dict[str, Any]]]:
+    """
+    Copy of the hotlist "new titles" mapping ({source_id: {title: data}}) without excluded items.
+
+    Matched by (source name, title), so a muted story is dropped even when the
+    same headline from another source stays in the report.
+    """
+    excluded = set(excluded_keys)
+    if not new_titles or not excluded:
+        return new_titles
+    names = id_to_name or {}
+    pruned: Dict[str, Dict[str, Any]] = {}
+    for source_id, titles in new_titles.items():
+        name = str(names.get(source_id, source_id))
+        kept = {
+            title: data for title, data in (titles or {}).items()
+            if article_key("hotlist", name, str(title)) not in excluded
+        }
+        if kept:
+            pruned[source_id] = kept
+    return pruned
+
+
+def prune_standalone(
+    standalone_data: Optional[Dict[str, Any]],
+    excluded_keys: Iterable[str],
+) -> Optional[Dict[str, Any]]:
+    """Copy of the standalone display data without excluded items (platforms and RSS feeds)."""
+    excluded = set(excluded_keys)
+    if not standalone_data or not excluded:
+        return standalone_data
+    out = dict(standalone_data)
+    for section, source_type in (("platforms", "hotlist"), ("rss_feeds", "rss")):
+        groups = []
+        for group in standalone_data.get(section) or ():
+            name = str(group.get("name") or group.get("id") or "")
+            items = [
+                it for it in group.get("items") or ()
+                if article_key(source_type, name, str(it.get("title") or "")) not in excluded
+            ]
+            if items:
+                groups.append(dict(group, items=items))
+        out[section] = groups
+    if not out.get("platforms") and not out.get("rss_feeds"):
+        return None
+    return out
+
+
 URGENT_REPORT_TYPE = "Urgent Alert"
 _URGENT_CHANNEL_METHODS = {
     "feishu": "_send_feishu",

@@ -27,8 +27,11 @@ schedule checks:
    email, and the `urgent_channels` allowlist can narrow them further. Each
    channel is retried up to `max_delivery_attempts` times. The dedup record is
    written only after a delivery succeeds.
-4. With `digest_excludes_no_push` set, `no_push` items are removed from the pushed
-   digest. They stay in the HTML report and in storage. The regular digest then
+4. With `digest_excludes_no_push` set, `no_push` items are removed from every pushed
+   digest section: hotlist stats, hotlist new titles (matched by source and title),
+   RSS stats, RSS new items and the standalone region. The HTML report and storage
+   are produced from the unpruned data and keep every item. The email channel sends
+   the HTML report file, so muted items still appear in email. The regular digest then
    continues through the unchanged schedule checks and `dispatch_all`.
 
 If the policy itself fails, the digest is sent unchanged and no urgent alert is
