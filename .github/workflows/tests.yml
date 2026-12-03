@@ -1,0 +1,108 @@
+name: Tests
+
+# Deterministic offline tests. No secrets, no provider keys, no notifications.
+# Independent of the crawler, clean-crawler, docker and issue-guard workflows.
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_benchmark:
+        description: "Also run the offline Jev benchmark (mocked providers) and upload its reports"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.10"
+  PYTHON_VERSION: "3.12"
+  UV_PYTHON_DOWNLOADS: never
+  # Keep LiteLLM from fetching its model cost map at import time.
+  LITELLM_LOCAL_MODEL_COST_MAP: "True"
+
+jobs:
+  offline-tests:
+    name: Offline test suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install locked dependencies
+        run: |
+          uv sync --locked --no-dev
+          # pytest is pinned here, outside uv.lock, so the production lock is unchanged.
+          uv pip install --python .venv/bin/python --no-deps pytest==8.3.5 pluggy==1.6.0 iniconfig==2.1.0
+
+      - name: Run tests with outbound network refused
+        env:
+          # sitecustomize.py refuses non-loopback connections in this process and
+          # in Python subprocesses. The proxies catch anything that bypasses it.
+          PYTHONPATH: .github/ci/offline
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: localhost,127.0.0.1
+          UV_OFFLINE: "1"
+        run: .venv/bin/python -m pytest tests -q -p no:cacheprovider
+
+  offline-benchmark:
+    name: Offline Jev benchmark (opt-in)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install locked dependencies
+        run: uv sync --locked --no-dev
+
+      - name: Run the benchmark with mocked providers
+        env:
+          PYTHONPATH: .github/ci/offline
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: localhost,127.0.0.1
+          UV_OFFLINE: "1"
+        run: |
+          mkdir -p benchmark-reports
+          if [ ! -f scripts/jev_benchmark.py ]; then
+            echo "scripts/jev_benchmark.py is not in this build (pending #27); skipping." | tee benchmark-reports/SKIPPED.txt
+            exit 0
+          fi
+          # The script refuses --live; every model answer is simulated from the fixture.
+          .venv/bin/python scripts/jev_benchmark.py \
+            --json-out benchmark-reports/jev-benchmark.json \
+            --markdown-out benchmark-reports/jev-benchmark.md
+
+      - name: Upload benchmark reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: jev-benchmark-reports
+          path: benchmark-reports/
+          if-no-files-found: error
+          retention-days: 14

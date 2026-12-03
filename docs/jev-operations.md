@@ -196,3 +196,36 @@ The additive `jev_decisions` table and its indexes are created when a daily data
 - `AppContext` construction and `cleanup()`, with metrics off (no output, no file) and on (summary line and snapshot).
 - The doctor line.
 - Agreement recorded through `AIFilterPipeline.run`, with outputs identical to a run without metrics.
+
+## Credential-free CI
+
+`.github/workflows/tests.yml` runs on every pull request and on manual dispatch. It does not touch the crawler, clean-crawler, docker or issue-guard workflows.
+
+- **`offline-tests` (always runs):**
+  - Sets up Python 3.12 and uv 0.13.10.
+  - Installs with `uv sync --locked --no-dev`, then adds `pytest==8.3.5`, `pluggy==1.6.0` and `iniconfig==2.1.0` with `--no-deps`. Adding pytest to `uv.lock` would have changed the production `idna` pin, so it is pinned in the workflow instead.
+  - Runs `python -m pytest tests -q`.
+- **`offline-benchmark` (opt-in):** runs only on `workflow_dispatch` with `run_benchmark: true`.
+  - Runs `scripts/jev_benchmark.py` from #27 with its seeded mock providers. The script refuses `--live`.
+  - Uploads `jev-benchmark.json` and `jev-benchmark.md` as the `jev-benchmark-reports` artifact, kept for 14 days. The reports are labelled `evidence: simulated`, and the go/no-go gate is always `no-go`.
+  - On a build without #27, the step writes `SKIPPED.txt` (pending #27) and exits successfully.
+
+Safety settings:
+
+- The workflow has `permissions: contents: read`, references no secrets, and sets no `TYPESAFE_API_KEY` or `AI_API_KEY`. Checkout does not keep the token.
+- Network access is blocked in the test and benchmark steps:
+  - `PYTHONPATH=.github/ci/offline` loads a `sitecustomize.py` that refuses every non-loopback socket connection, in the test process and in Python subprocesses.
+  - The proxy variables point at a closed local port.
+  - `UV_OFFLINE=1` stops uv from fetching anything.
+  - DNS lookups are not blocked, but no connection can follow them.
+- `LITELLM_LOCAL_MODEL_COST_MAP=True` stops LiteLLM from fetching its price map.
+
+To run the same checks locally:
+
+```bash
+uv sync --locked --no-dev
+uv pip install --python .venv/bin/python --no-deps pytest==8.3.5 pluggy==1.6.0 iniconfig==2.1.0
+PYTHONPATH=.github/ci/offline LITELLM_LOCAL_MODEL_COST_MAP=True .venv/bin/python -m pytest tests -q
+```
+
+There is no live smoke test. A live run sends metered traffic, so it needs operator authorization, a budget and a separate workflow that uses a protected environment with the secret.
