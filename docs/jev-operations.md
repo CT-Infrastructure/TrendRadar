@@ -17,11 +17,11 @@ This page ships on top of #26, which is itself stacked on #23. Neither has merge
 | Local metrics, doctor `Jev metrics` line, end-of-run summary | #15 (this change) | ships with this change |
 | `ai_filter.jev_hybrid.*`, `TRENDRADAR_JEV_HYBRID_ROLLBACK` | #7 (`e0779b4`, draft PR #28 on #26) | pending #7. Checked against `e0779b4`. |
 | `significance.*` | #8 (`f30dfa6`, on #23) | pending #8. Checked against `f30dfa6`. |
-| `notification_policy.*` | #10 (`70e7ca9`) | pending #10. Checked against `70e7ca9`. The runtime does not read it yet. |
+| `notification_policy.*` | #10 (`70e7ca9`, wired in `472b640`, head `d6917fb`) | pending #10. Checked against `472b640`. |
 | `jev_decisions` table and decision ledger | #24 (`1f4c083`) | pending #24 merge |
 | `rss.quality.*`, including `editorial_classification` | #25 (`ebe05a5`) | pending #25 merge |
 | Offline benchmark `scripts/jev_benchmark.py` | #27 (`6eb7cb7`) | pending #27 merge |
-| Routing and budgets | #9 | pending #9. No flags committed yet. |
+| `ai_routing.*`, `AI_ROUTING_ENABLED` | #9 (`c824275`, on #23) | pending #9. Checked against `c824275`. |
 | #13 candidate (`a0cd5fe`, stacked on #23) | #13 | pending #13. That commit is not in the shared clone or on GitHub, so its flags are not listed. |
 
 ## Configuration reference
@@ -63,7 +63,11 @@ Jev sends requests only when `jev.enabled: true`, `jev.mode` is not `off`, `TYPE
 | `significance.min_corroborating_sources` (pending #8) | `2` | none | Distinct sources before a major or urgent score counts as corroborated. |
 | `significance.review_threshold` (pending #8) | `null` | none | Threshold for the elevated-review question. With `null`, the question is not asked. |
 | `significance.ttl_seconds` (pending #8) | `86400` | none | Ledger reuse of successful scores. |
-| `notification_policy.*` (pending #10) | `enabled: false` | none | Push routing (`no_push`, `digest`, `review`, `urgent_candidate`). It makes no Jev calls. It is not read by the loader or runtime yet. See `docs/notification-policy.md` on `dp2/trendradar-10`. |
+| `notification_policy.enabled` (pending #10) | `false` | `significance` scores (#8) | Routes each scored article to `no_push`, `digest`, `review` or `urgent_candidate` before the push. It makes no Jev calls. While `false`, notifications are sent exactly as before. |
+| `notification_policy.routine_route`, `urgent_min_level`, `max_age_minutes`, `min_corroborating_sources`, `require_human_approval`, `urgent_respects_quiet_hours`, `max_urgent_per_run`, `urgent_channels`, `max_delivery_attempts`, `dedup_ttl_hours`, `digest_excludes_no_push`, `dedup_state_file` (pending #10) | see `docs/notification-policy.md` on `dp2/trendradar-10` | `notification_policy.enabled` | Urgent alerts go only to configured channels, never to email. Dedup state is kept in `output/notification_policy/dedup.json`. |
+| `ai_routing.enabled` (pending #9) | `false` | none | Routes LiteLLM analysis, filter and translation calls to models on the operator's allowlist, within budgets. |
+| `ai_routing.use_jev` (pending #9) | `true` | `ai_routing.enabled`, `jev.mode: hybrid` to apply | Lets Jev choose a route label (`skip`, `lightweight`, `standard`, `deep`, `review_required`). It never chooses a model. |
+| `ai_routing.allowed_models`, `routes.*`, `prices`, `per_run.*`, `per_period.*`, `fallback_route`, `filter_route`, `translation_route`, `period_scope`, `ledger_file`, `audit_file` (pending #9) | placeholders: empty allowlist, zero budgets | `ai_routing.enabled` | No routed AI call is made until the allowlist, models, limits, prices and every budget are filled in. On a Jev outage, an unknown label or an exhausted budget, `fallback_route` (default `skip`) is used. |
 | `rss.quality.enabled` (pending #25) | `false` | none | Feed health diagnostics. It makes no Jev calls. |
 | `rss.quality.editorial_classification.enabled` (pending #25) | `false` | `rss.quality.enabled`, active `jev` | Advisory feed labels in the health report. |
 
@@ -82,6 +86,7 @@ Otherwise it runs in shadow or stays off.
 | --- | --- | --- | --- |
 | `TYPESAFE_API_KEY` (#23) | Runtime environment, Actions secret or Docker `environment` | unset | Jev credential. Without it, decisions return `missing_key` and the baseline is used. Never put it in `config.yaml`. |
 | `INSTALL_JEV` (#23) | Docker build argument or Actions repository variable | `false` | Installs `typesafe-sdk==0.7.6`. Without it, decisions return `sdk_unavailable`. |
+| `AI_ROUTING_ENABLED` (pending #9) | Runtime environment | unset | `false` turns off `ai_routing` even when the section is invalid. |
 | `TRENDRADAR_JEV_HYBRID_ROLLBACK` (pending #7) | Runtime environment | unset | `1`, `true`, `yes` or `on` forces hybrid filtering off without editing config. |
 | `TRENDRADAR_JEV_METRICS` (#15) | Runtime environment | unset (off) | `1`, `true`, `yes` or `on` turns on local metrics. |
 | `TRENDRADAR_JEV_METRICS_FILE` (#15) | Runtime environment | unset | Local JSON snapshot path, for example `output/jev/metrics.json`. Used only when metrics are on. |
@@ -102,7 +107,7 @@ The `ai` section (`ai.model`, `AI_API_KEY`, `AI_API_BASE`) drives LiteLLM. The `
 - `jev.request_budget` caps billed attempts per run for all features together. Daily cost is at most the budget multiplied by runs per day and by the price per request.
 - `jev.max_concurrency`, `jev.timeout_seconds` and the circuit breaker bound load and wall-clock time. The SDK's own retries are disabled, so every retry counts against the budget.
 - On a provider rate limit (`quota`), TrendRadar waits at least the provider's `retry_after`, within the deadline and budget.
-- Per-feature limits (`significance.max_items`) and model routing (pending #9) sit on top of the shared budget.
+- Per-feature limits (`significance.max_items`) sit on top of the shared Jev budget. LiteLLM routing (pending #9) has its own per-run and per-period call, token and cost budgets in `ai_routing`.
 
 ## Operational metrics
 
@@ -152,7 +157,7 @@ uv run --no-sync python -m trendradar --doctor
 
 After the next scheduled run with metrics on, `[Jev Metrics]` shows `availability=unavailable` (or no line at all if no feature asked for a decision) and `budget.used` is 0.
 
-Shadow and observe-only features (#26, #8, #25) need no separate step. With Jev disabled they make no requests, and their output never affected results. `notification_policy` (pending #10) is separate from Jev. Turning Jev off does not change push routing.
+Shadow and observe-only features (#26, #8, #25) need no separate step. With Jev disabled they make no requests, and their output never affected results. `notification_policy` (pending #10) is separate from Jev, and turning Jev off does not change push routing. To restore the unchanged digest, set `notification_policy.enabled: false`. To stop routed LiteLLM calls (pending #9), set `ai_routing.enabled: false` or `AI_ROUTING_ENABLED=false`. Neither change needs a credential or sends anything.
 
 ### Jev outage
 
