@@ -25,6 +25,9 @@ SUPPORT_NOTICE = (
 )
 
 Status = Literal["supported", "unsupported", "discrepancy", "no_sources"]
+# How the public summary shows a claim. "withhold" needs a deterministic evidence failure.
+# A claim reviewed only because of probabilistic signals (#8 levels, Jev advice) is labelled.
+Public = Literal["show", "label", "withhold"]
 Disposition = Literal["publish", "revise", "human_review"]
 # The #8 significance rubric; the same values as JevDecision.newsworthiness in #24.
 Importance = Literal["routine", "noteworthy", "major", "urgent"]
@@ -144,6 +147,7 @@ class ClaimAssessment:
     high_consequence: bool
     reasons: tuple[str, ...]
     sources: tuple[SourceMatch, ...]
+    public: Public = "show"
 
 
 @dataclass(frozen=True)
@@ -180,7 +184,7 @@ class EditorialReview:
             "truncated_claims": self.truncated_claims,
             "claims": [{
                 "section": c.section, "text": c.text, "status": c.status, "disposition": c.disposition,
-                "high_consequence": c.high_consequence, "reasons": list(c.reasons),
+                "high_consequence": c.high_consequence, "reasons": list(c.reasons), "public": c.public,
                 "sources": [{"ref": s.ref, "source_name": s.source_name, "url": s.url,
                              "coverage": s.coverage} for s in c.sources],
             } for c in self.claims],
@@ -276,6 +280,12 @@ def source_trust_isolation(settings: EditorialEvidenceSettings) -> SourceIsolati
     return isolate
 
 
+def _claim_sentence(raw: str | None, settings: EditorialEvidenceSettings) -> str | None:
+    """The checkable sentence in one split piece, or None when it carries no claim."""
+    sentence = _clean(_LIST_MARKER.sub("", raw or ""), settings.max_claim_chars)
+    return sentence if len(_claim_terms(sentence)[0]) >= 2 else None
+
+
 def extract_claims(result: Any, settings: EditorialEvidenceSettings) -> tuple[list[tuple[str, str]], int]:
     """Split AI summary sections into sentence-level claims. Returns claims and the count dropped."""
     pieces = [(name, getattr(result, name, "")) for name in _SECTIONS]
@@ -286,8 +296,8 @@ def extract_claims(result: Any, settings: EditorialEvidenceSettings) -> tuple[li
         if not isinstance(text, str):
             continue
         for raw in _SPLIT.split(text):
-            sentence = _clean(_LIST_MARKER.sub("", raw or ""), settings.max_claim_chars)
-            if len(_claim_terms(sentence)[0]) < 2:
+            sentence = _claim_sentence(raw, settings)
+            if sentence is None:
                 continue
             if len(claims) >= settings.max_claims:
                 dropped += 1
@@ -346,7 +356,7 @@ def _assess(section: str, claim: str, sources: Sequence[SourceDocument], source_
             matches.append((coverage, source))
     matches.sort(key=lambda m: (-m[0], m[1].ref))
     matched = [s for _, s in matches]
-    high = bool(_HIGH_CONSEQUENCE.search(claim))
+    high = lexical_high = bool(_HIGH_CONSEQUENCE.search(claim))
     if any(s.importance in ("major", "urgent") or s.significance_review for s in matched):
         high = True
         reasons.append("source_marked_significant")
@@ -395,10 +405,18 @@ def _assess(section: str, claim: str, sources: Sequence[SourceDocument], source_
         disposition = "human_review" if high else "revise"
     else:
         disposition = "publish"
+    if disposition == "publish":
+        public: Public = "show"
+    elif (status != "supported" or "drops_source_hedge" in reasons
+          or ("high_consequence_needs_corroboration" in reasons and lexical_high)):
+        public = "withhold"
+    else:
+        public = "label"
     return ClaimAssessment(
         section=section, text=claim, status=status, disposition=disposition, high_consequence=high,
         reasons=tuple(dict.fromkeys(reasons)),
         sources=tuple(SourceMatch(s.ref, s.source_name, s.url, round(c, 3)) for c, s in matches[:3]),
+        public=public,
     )
 
 
@@ -425,3 +443,56 @@ def review_analysis(
         disposition=disposition, claims=assessed, source_flags=tuple(flags), source_count=len(sources),
         quarantined_sources=quarantined, truncated_claims=dropped,
     )
+
+
+_PUBLIC_TEXT = {
+    "en": ("[Withheld pending editorial review]", "[Unverified, under review] "),
+    "zh": ("［待编辑复核，暂不发布］", "［未经核实，复核中］"),
+}
+_SPLIT_KEEP = re.compile(f"({_SPLIT.pattern})")
+
+
+def _public_text(language: str | None) -> tuple[str, str]:
+    lang = (language or "").strip().casefold()
+    return _PUBLIC_TEXT["zh" if lang.startswith(("zh", "chinese", "中文", "简体", "繁体", "汉语")) else "en"]
+
+
+def _gate_text(section: str, text: str, decisions: Mapping[tuple[str, str], Public],
+               settings: EditorialEvidenceSettings, unknown: Public, words: tuple[str, str]) -> str:
+    withheld, label = words
+    pieces = _SPLIT_KEEP.split(text)
+    for i in range(0, len(pieces), 2):  # odd indexes are the separators, kept as they were
+        raw = pieces[i]
+        sentence = _claim_sentence(raw, settings)
+        public = decisions.get((section, sentence), unknown) if sentence else "show"
+        if public == "show":
+            continue
+        marker = _LIST_MARKER.match(raw)
+        prefix = marker.group(0) if marker else raw[:len(raw) - len(raw.lstrip())]
+        body = raw[len(prefix):]
+        trailing = body[len(body.rstrip()):]
+        pieces[i] = prefix + (withheld if public == "withhold" else label + body.rstrip()) + trailing
+    return "".join(pieces)
+
+
+def gate_analysis(result: Any, review: EditorialReview, settings: EditorialEvidenceSettings,
+                  language: str | None = None) -> None:
+    """Rewrite the public summary sections in place before any report or notification renders them.
+
+    Withheld claims are replaced by a placeholder. Claims reviewed only on probabilistic signals,
+    claims beyond max_claims and every claim of a failed check keep their text behind an
+    "unverified" label. The original sentences, reasons and links remain in the review.
+    Supported sentences, separators and list markers are left exactly as they were.
+    """
+    decisions = {(c.section, c.text): c.public for c in review.claims}
+    unknown: Public = "label"  # unchecked text is never presented as checked
+    words = _public_text(language)
+    for name in _SECTIONS:
+        text = getattr(result, name, None)
+        if isinstance(text, str) and text:
+            setattr(result, name, _gate_text(name, text, decisions, settings, unknown, words))
+    summaries = getattr(result, "standalone_summaries", None)
+    if isinstance(summaries, dict):
+        for key, text in list(summaries.items()):
+            if isinstance(text, str) and text:
+                summaries[key] = _gate_text("standalone_summaries", text, decisions, settings, unknown, words)

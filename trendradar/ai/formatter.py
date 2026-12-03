@@ -377,6 +377,11 @@ _REVIEW_LABELS = {
     "revise": "Needs revision",
     "human_review": "Needs human review",
 }
+_PUBLIC_LABELS = {
+    "show": "shown in summary",
+    "label": "shown in summary as unverified",
+    "withhold": "withheld from summary",
+}
 
 
 def render_editorial_review_html(review) -> str:
@@ -386,6 +391,8 @@ def render_editorial_review_html(review) -> str:
         f"<div><strong>{_escape_html(_REVIEW_LABELS[data['disposition']])}</strong>"
         f" &middot; fact verification: {_escape_html(data['fact_verification'])}</div>",
         f"<div>{_escape_html(data['notice'])}</div>",
+        "<div>Reviewer notes. The original wording of each flagged claim is quoted below for review. "
+        "It is not published as fact.</div>",
     ]
     if data["error"]:
         lines.append(f"<div>The evidence check did not run ({_escape_html(data['error'])}). "
@@ -401,7 +408,8 @@ def render_editorial_review_html(review) -> str:
             for s in claim["sources"]
         ) or "none"
         lines.append(
-            f"<div>[{_escape_html(_REVIEW_LABELS[claim['disposition']])}] {_escape_html(claim['text'])}"
+            f"<div>[{_escape_html(_REVIEW_LABELS[claim['disposition']])}; "
+            f"{_escape_html(_PUBLIC_LABELS[claim['public']])}] {_escape_html(claim['text'])}"
             f"<br>status: {_escape_html(claim['status'])}; reasons: {_escape_html(', '.join(claim['reasons']))};"
             f" sources: {refs}</div>"
         )
@@ -413,7 +421,7 @@ def render_editorial_review_html(review) -> str:
     metadata = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     return f"""
                     <div class="ai-block editorial-review" data-disposition="{_escape_html(data['disposition'])}">
-                        <div class="ai-block-title">Editorial evidence check</div>
+                        <div class="ai-block-title">Editorial evidence check (reviewer notes)</div>
                         <div class="ai-block-content">{''.join(lines)}</div>
                         <script type="application/json" class="editorial-review-metadata">{metadata}</script>
                     </div>"""

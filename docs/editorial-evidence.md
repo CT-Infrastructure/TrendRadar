@@ -26,6 +26,20 @@ The review takes the most severe claim disposition. Claims beyond `max_claims` a
 
 Words are matched case-insensitively without stop words. Chinese text uses character bigrams. Paraphrase, negation and claims synthesized across many headlines can appear unsupported. A trend summary often has `revise` claims, which show where a reader should look. Outlook and recommendation sentences are checked like any other sentence.
 
+## Public summary
+
+When the check is on, it rewrites the AI analysis sections before anything renders them. The HTML report and every notification channel render the same result, so each one shows the same public text.
+
+| `public` | When | What readers see |
+| --- | --- | --- |
+| `show` | `disposition` is `publish` | The sentence, byte for byte |
+| `withhold` | A deterministic evidence failure: status `unsupported`, `discrepancy` or `no_sources`, a dropped source hedge, or a term-list high-consequence claim without enough corroboration | `[Withheld pending editorial review]` |
+| `label` | Review is required only because of a probabilistic signal (a #8 significance level or review request, or an applied Jev flag) | `[Unverified, under review] ` followed by the sentence |
+
+A probabilistic classification alone never withholds a sentence, so a legitimate but unpopular or controversial story stays visible with a label. Sentences beyond `max_claims`, and every sentence when the check fails, are labelled as unverified. When `ai_analysis.language` is Chinese, the placeholders are `［待编辑复核，暂不发布］` and `［未经核实，复核中］`. List markers, separators and supported sentences are unchanged. When the feature is off, nothing is rewritten.
+
+The original wording, reasons and source links of each flagged claim stay in `editorial_review` and in the HTML report's labelled reviewer notes. The reviewer notes are part of the generated HTML file, so an HTML email or a published page includes them. They are labelled as not published as fact.
+
 ## Advisory source flags
 
 With `jev_advisory: true`, only the sources that some claim relies on are sent, up to `max_jev_sources`. The client's shared run budget also applies. Each request asks three fixed questions. Source text appears only in the state under `untrusted_news_item`, never in the instructions.
@@ -38,7 +52,7 @@ In `hybrid` mode a successful answer above `flag_confidence` (or `high_impact_pr
 
 ## Reports
 
-The HTML report adds an "Editorial evidence check" block inside the AI analysis section. It lists every claim that needs revision or review, its reasons and links to its matching sources. The full review is embedded as JSON in `<script type="application/json" class="editorial-review-metadata">`. Notification channels do not include the block.
+The HTML report adds an "Editorial evidence check (reviewer notes)" block inside the AI analysis section. It quotes every claim that needs revision or review, how the summary shows it, its reasons and links to its matching sources. The full review is embedded as JSON in `<script type="application/json" class="editorial-review-metadata">`. Notification channels send the gated summary without the reviewer notes.
 
 ## Integration points
 

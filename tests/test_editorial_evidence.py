@@ -289,6 +289,72 @@ class SourceTrustHookTests(unittest.TestCase):
         self.assertEqual([s.text for s in sources], ["Sampletown opens library"])
 
 
+MIXED = ("1. Acme launches the Nova 3 laptop with a 14-hour battery.\n"
+         "2. Examplecorp files for bankruptcy after fraud charges.\n"
+         "3. Exampleville budget rises 40% this year.")
+MIXED_ITEMS = [item("Acme launches Nova 3 laptop with 14-hour battery", url="https://tech.example/nova"),
+               item("Exampleville budget rises 4% this year", url="https://city.example/b")]
+
+
+def gated(text, items, settings=ON, language=None, scores=None, client=None):
+    from trendradar.ai.editorial_evidence import gate_analysis
+    result = AIAnalysisResult(success=True, core_trends=text)
+    sources, _ = sources_from_report([{"titles": items}], None, settings, significance=significance_index(scores))
+    r = review_analysis(result, sources, settings, client=client)
+    gate_analysis(result, r, settings, language)
+    return result, r
+
+
+class PublicGateTests(unittest.TestCase):
+    def test_deterministic_failures_are_withheld_and_supported_text_is_unchanged(self):
+        result, r = gated(MIXED, MIXED_ITEMS)
+        self.assertEqual(result.core_trends, (
+            "1. Acme launches the Nova 3 laptop with a 14-hour battery.\n"
+            "2. [Withheld pending editorial review]\n"
+            "3. [Withheld pending editorial review]"))
+        self.assertEqual([c.public for c in r.claims], ["show", "withhold", "withhold"])
+        self.assertIn("fraud charges", r.claims[1].text)  # the original stays in reviewer metadata
+        self.assertEqual(r.claims[2].sources[0].url, "https://city.example/b")
+
+    def test_fully_supported_summary_is_byte_identical(self):
+        text = "  1.Acme launches the Nova 3 laptop with a 14-hour battery。\n\n【Tech】：Acme launches Nova 3 laptop!  "
+        result, r = gated(text, MIXED_ITEMS[:1])
+        self.assertEqual(result.core_trends, text)
+        self.assertEqual(r.disposition, "publish")
+
+    def test_probabilistic_only_review_labels_instead_of_withholding(self):
+        title, claim = "Exampleville opens new public library", "Exampleville opens a new public library."
+        result, r = gated(claim, [item(title)], scores=significance({"title": title}))
+        self.assertEqual((r.claims[0].disposition, r.claims[0].public), ("human_review", "label"))
+        self.assertEqual(result.core_trends, "[Unverified, under review] " + claim)
+        result, r = gated("Acme launches the Nova 3 laptop.", [item("Acme launches Nova 3 laptop")],
+                          EditorialEvidenceSettings(enabled=True, jev_advisory=True), client=FakeClient(quality="advertorial"))
+        self.assertEqual((r.claims[0].public, result.core_trends),
+                         ("label", "[Unverified, under review] Acme launches the Nova 3 laptop."))
+
+    def test_lexical_high_consequence_single_source_is_withheld(self):
+        result, r = gated("A magnitude 6 earthquake strikes coastal Examplestan.",
+                          [item("Magnitude 6 earthquake strikes coastal Examplestan")])
+        self.assertEqual(r.claims[0].public, "withhold")
+        self.assertEqual(result.core_trends, "[Withheld pending editorial review]")
+
+    def test_chinese_analysis_language_uses_chinese_placeholders(self):
+        items = [item("示例市地铁三号线今日开通运营", "示例日报")]
+        result, _ = gated("示例市地铁三号线今日开通运营。示例公司宣布破产并裁员。", items, language="Chinese")
+        self.assertEqual(result.core_trends, "示例市地铁三号线今日开通运营。［待编辑复核，暂不发布］")
+
+    def test_unchecked_and_failed_reviews_label_every_claim(self):
+        from trendradar.ai.editorial_evidence import gate_analysis
+        text = "\n".join(f"Acme launches Nova laptop model {i}." for i in range(3))
+        result, r = gated(text, [item(f"Acme launches Nova laptop model {i}") for i in range(3)],
+                          EditorialEvidenceSettings(enabled=True, max_claims=2))
+        self.assertEqual(result.core_trends.splitlines()[2], "[Unverified, under review] Acme launches Nova laptop model 2.")
+        failed = AIAnalysisResult(success=True, core_trends="Acme launches Nova laptop.", standalone_summaries={"来源": "示例市地铁开通运营。"})
+        gate_analysis(failed, EditorialReview.failed("evidence_check_error"), ON, "中文")
+        self.assertEqual(failed.core_trends, "［未经核实，复核中］Acme launches Nova laptop.")
+        self.assertEqual(failed.standalone_summaries, {"来源": "［未经核实，复核中］示例市地铁开通运营。"})
+
+
 class ReportTests(unittest.TestCase):
     def test_disabled_feature_leaves_reports_unchanged(self):
         base = AIAnalysisResult(success=True, core_trends="原文 <b>&", standalone_summaries={"来源": "摘要"})
@@ -356,6 +422,57 @@ class WiringTests(unittest.TestCase):
         with patch("trendradar.__main__.AIAnalyzer") as analyzer:
             analyzer.return_value.analyze.return_value = fake
             return runner._run_ai_analysis(stats, None, "daily", "Daily Summary", {"a": "A"}, schedule=schedule)
+
+    def test_normal_entry_point_gates_generated_html_and_notification(self):
+        from datetime import datetime
+        from functools import partial
+        from unittest.mock import Mock
+        from trendradar.__main__ import NewsAnalyzer
+        from trendradar.notification.senders import send_to_ntfy
+        from trendradar.notification.splitter import split_content_into_batches
+        from trendradar.report.html import render_html_content
+        now = datetime(2026, 11, 19, 10, 30)
+        stats = [{"word": "w", "count": 2, "titles": [
+            {**i, "time_display": "10:30", "count": 1, "ranks": [1], "rank_threshold": 5, "mobile_url": "",
+             "is_new": False} for i in MIXED_ITEMS]}]
+        report = {"stats": stats, "new_titles": [], "failed_ids": [], "total_new_count": 0}
+
+        def outputs(editorial):
+            runner = NewsAnalyzer.__new__(NewsAnalyzer)
+            runner.ctx = SimpleNamespace(config={"AI_ANALYSIS": {"ENABLED": True, "MODE": "follow_report"}, "AI": {},
+                                                 "EDITORIAL_EVIDENCE": editorial}, get_time=lambda: now, jev_client=FakeClient())
+            with patch("trendradar.__main__.AIAnalyzer") as analyzer:
+                analyzer.return_value.analyze.return_value = AIAnalysisResult(success=True, core_trends=MIXED, hotlist_analyzed=2)
+                result = runner._run_ai_analysis(stats, None, "daily", "Daily Summary", {"a": "A"},
+                                                 schedule=SimpleNamespace(analyze=True, once_analyze=False, period_key=None))
+            html = render_html_content(report, 2, "daily", get_time_func=lambda: now, ai_analysis=result)
+            with patch("trendradar.notification.senders.requests.post", return_value=Mock(status_code=200)) as post:
+                self.assertTrue(send_to_ntfy("https://ntfy.example", "news", None, report, "Daily Summary",
+                                             split_content_func=partial(split_content_into_batches, get_time_func=lambda: now),
+                                             ai_analysis=result))
+            sent = "".join(c.kwargs["data"].decode("utf-8") for c in post.call_args_list)
+            return result, html, sent
+
+        _, html_off, sent_off = outputs({})
+        _, html_off_again, _ = outputs({"enabled": False})
+        self.assertEqual(html_off, html_off_again)
+        for out in (html_off, sent_off):
+            self.assertIn("fraud charges", out)
+            self.assertNotIn("Withheld", out)
+        self.assertNotIn("Editorial evidence", html_off)
+
+        result, html_on, sent_on = outputs({"enabled": True})
+        self.assertEqual(result.editorial_review.disposition, "human_review")
+        self.assertIn("Acme launches the Nova 3 laptop with a 14-hour battery.", sent_on)
+        self.assertEqual(sent_on.count("[Withheld pending editorial review]"), 2)
+        self.assertNotIn("fraud charges", sent_on)
+        self.assertNotIn("rises 40%", sent_on)
+        summary_html, reviewer_html = html_on.split("Editorial evidence check (reviewer notes)")
+        self.assertNotIn("fraud charges", summary_html)
+        self.assertIn("[Withheld pending editorial review]", summary_html)
+        self.assertIn("withheld from summary] Examplecorp files for bankruptcy after fraud charges.", reviewer_html)
+        self.assertIn('href="https://city.example/b"', reviewer_html)
+        self.assertIn("It is not published as fact.", reviewer_html)
 
     def test_normal_entry_point_attaches_review_only_when_enabled(self):
         self.assertIsNone(self.run_entry_point({}).editorial_review)
