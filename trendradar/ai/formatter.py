@@ -6,6 +6,7 @@ AI 分析结果格式化模块
 """
 
 import html as html_lib
+import json
 import re
 from .analyzer import AIAnalysisResult
 
@@ -362,6 +363,57 @@ def render_ai_analysis_html_rich(result: AIAnalysisResult) -> str:
                     </div>"""
 
     ai_html += """
-                    </div>
+                    </div>"""
+    review = getattr(result, "editorial_review", None)
+    if review is not None:
+        ai_html += render_editorial_review_html(review)
+    ai_html += """
                 </div>"""
     return ai_html
+
+
+_REVIEW_LABELS = {
+    "publish": "No revision needed",
+    "revise": "Needs revision",
+    "human_review": "Needs human review",
+}
+
+
+def render_editorial_review_html(review) -> str:
+    """Show evidence-check flags and their provenance. Only called when the feature is on."""
+    data = review.to_dict()
+    lines = [
+        f"<div><strong>{_escape_html(_REVIEW_LABELS[data['disposition']])}</strong>"
+        f" &middot; fact verification: {_escape_html(data['fact_verification'])}</div>",
+        f"<div>{_escape_html(data['notice'])}</div>",
+    ]
+    if data["error"]:
+        lines.append(f"<div>The evidence check did not run ({_escape_html(data['error'])}). "
+                     "Treat every claim as unreviewed.</div>")
+    if data["truncated_claims"]:
+        lines.append(f"<div>{data['truncated_claims']} further claims were not checked.</div>")
+    for claim in data["claims"]:
+        if claim["disposition"] == "publish":
+            continue
+        refs = ", ".join(
+            f'<a href="{_escape_html(s["url"])}" rel="noopener noreferrer">{_escape_html(s["ref"])}</a>'
+            if s["url"] else _escape_html(s["ref"])
+            for s in claim["sources"]
+        ) or "none"
+        lines.append(
+            f"<div>[{_escape_html(_REVIEW_LABELS[claim['disposition']])}] {_escape_html(claim['text'])}"
+            f"<br>status: {_escape_html(claim['status'])}; reasons: {_escape_html(', '.join(claim['reasons']))};"
+            f" sources: {refs}</div>"
+        )
+    flagged = [f for f in data["source_flags"] if f["flags"]]
+    for flag in flagged:
+        mode = "applied" if flag["applied"] else "shadow, not applied"
+        lines.append(f"<div>Advisory flags for {_escape_html(flag['ref'])} ({mode}): "
+                     f"{_escape_html(', '.join(flag['flags']))}</div>")
+    metadata = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return f"""
+                    <div class="ai-block editorial-review" data-disposition="{_escape_html(data['disposition'])}">
+                        <div class="ai-block-title">Editorial evidence check</div>
+                        <div class="ai-block-content">{''.join(lines)}</div>
+                        <script type="application/json" class="editorial-review-metadata">{metadata}</script>
+                    </div>"""

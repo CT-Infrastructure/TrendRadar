@@ -60,6 +60,9 @@ class AIAnalysisResult:
     ai_mode: str = ""                    # AI 分析使用的模式 (daily/current/incremental)
     include_rss: bool = True             # 是否启用 RSS 分析
     include_standalone: bool = False     # 是否启用独立展示区分析
+    # Optional editorial evidence review (trendradar.ai.editorial_evidence.EditorialReview).
+    # None when the feature is off, so existing reports render unchanged.
+    editorial_review: Optional[Any] = None
 
 
 class PreparedNewsContent(NamedTuple):

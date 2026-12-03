@@ -20,6 +20,8 @@ from trendradar.crawler import DataFetcher
 from trendradar.storage import convert_crawl_results_to_news_data
 from trendradar.utils.time import DEFAULT_TIMEZONE, is_within_days, calculate_days_old
 from trendradar.ai import AIAnalyzer, AIAnalysisResult
+from trendradar.ai.editorial_evidence import EditorialReview, review_analysis, sources_from_report
+from trendradar.core.editorial_evidence_config import EditorialEvidenceSettings
 from trendradar.core.scheduler import ResolvedSchedule
 from trendradar.commands import check_all_versions, run_doctor, run_test_notification, handle_status_commands
 from trendradar.commands.version import _fetch_remote_version, _parse_version
@@ -425,6 +427,8 @@ class NewsAnalyzer:
             else:
                 print(f"[AI] Analysis failed: {result.error}")
 
+            if result.success:
+                result.editorial_review = self._review_editorial_evidence(result, ai_stats, ai_rss_stats)
             return result
         except Exception as e:
             import traceback
@@ -439,6 +443,21 @@ class NewsAnalyzer:
             print(f"[AI] Error traceback:", file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
             return AIAnalysisResult(success=False, error=f"{error_type}: {error_msg}")
+
+    def _review_editorial_evidence(self, result, stats, rss_stats):
+        """Attach the optional evidence review. Returns None when the feature is off."""
+        settings = EditorialEvidenceSettings.from_mapping(self.ctx.config.get("EDITORIAL_EVIDENCE"))
+        if not settings.enabled:
+            return None
+        try:
+            sources, quarantined = sources_from_report(stats, rss_stats, settings)
+            review = review_analysis(result, sources, settings, client=self.ctx.jev_client,
+                                     quarantined=quarantined)
+        except Exception as e:  # The report still renders; its claims are marked unreviewed.
+            print(f"[AI] Editorial evidence check failed ({type(e).__name__}); claims need human review")
+            return EditorialReview.failed("evidence_check_error")
+        print(f"[AI] Editorial evidence: {review.disposition} ({len(review.claims)} claims, {len(sources)} sources)")
+        return review
 
     def _load_analysis_data(
         self,

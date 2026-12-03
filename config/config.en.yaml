@@ -365,6 +365,15 @@ jev:
   failure_policy: "fallback"    # fallback or abstain
 
 
+# Optional editorial evidence checks for AI analysis. docs/editorial-evidence.md.
+# Compares summary sentences with retrieved headline text. This is not fact verification.
+editorial_evidence:
+  enabled: false
+  jev_advisory: false           # also ask the jev client for advisory source-quality flags
+  min_support: 0.6              # share of a claim's terms found in one source
+  corroboration: 2              # distinct sources required for a high-consequence claim
+
+
 # ===============================================================
 # 8. AI Model Configuration (shared by ai_analysis / ai_translation / ai_filter)
 # ===============================================================
