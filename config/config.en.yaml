@@ -305,6 +305,28 @@ notification:
                                       # Leave empty to use the default: {"title": "{title}", "content": "{content}"}
 
 
+# Optional notification eligibility policy (JV-08). Off by default: while
+# enabled is false, notifications are sent exactly as before. When enabled it
+# routes each scored article to no_push, digest, review or urgent_candidate and
+# sends urgent alerts only to the channels configured above. It needs the
+# significance scores from the `significance` section. Guide:
+# docs/notification-policy.md.
+notification_policy:
+  enabled: false
+  routine_route: "digest"         # digest or no_push
+  urgent_min_level: "major"       # major or urgent, after JV-06's corroboration cap
+  max_age_minutes: 180            # last seen within this window
+  min_corroborating_sources: 2    # distinct sources before an urgent alert
+  require_human_approval: false
+  urgent_respects_quiet_hours: true
+  max_urgent_per_run: 3
+  urgent_channels: []             # empty = every configured channel except email
+  max_delivery_attempts: 3
+  dedup_ttl_hours: 48
+  digest_excludes_no_push: true   # no_push items stay in the HTML report and storage
+  dedup_state_file: "output/notification_policy/dedup.json"
+
+
 # ===============================================================
 # 7. Storage
 # ===============================================================

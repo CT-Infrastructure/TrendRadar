@@ -21,6 +21,7 @@ from trendradar.storage import convert_crawl_results_to_news_data
 from trendradar.utils.time import DEFAULT_TIMEZONE, is_within_days, calculate_days_old
 from trendradar.ai import AIAnalyzer, AIAnalysisResult
 from trendradar.core.scheduler import ResolvedSchedule
+from trendradar.notification.policy import NotificationPolicy, load_policy_config
 from trendradar.commands import check_all_versions, run_doctor, run_test_notification, handle_status_commands
 from trendradar.commands.version import _fetch_remote_version, _parse_version
 
@@ -806,6 +807,79 @@ class NewsAnalyzer:
             print("[Significance] Observation failed; report and notifications are unchanged")
             return None
 
+    def _apply_notification_policy(
+        self,
+        policy: NotificationPolicy,
+        stats: List[Dict],
+        rss_items: Optional[List[Dict]],
+        rss_new_items: Optional[List[Dict]],
+        new_titles: Optional[Dict],
+        mode: str,
+        schedule: Optional[ResolvedSchedule],
+    ) -> Tuple[List[Dict], Optional[List[Dict]], Optional[List[Dict]], bool]:
+        """
+        Route scored items (opt-in), send urgent alerts, and prune no_push items from the digest.
+
+        Only runs when notification_policy.enabled is true. On any error the digest is sent
+        unchanged and no urgent alert is sent.
+        """
+        from trendradar.notification.policy import (
+            InMemoryDedupStore,
+            JsonFileDedupStore,
+            Route,
+            build_dispatcher_urgent_senders,
+            candidates_from_significance_report,
+            configured_channel_names,
+            deliver_urgent,
+            index_report_titles,
+            prune_report_groups,
+            summarize_for_log,
+        )
+
+        has_digest = self._has_valid_content(stats, new_titles) or bool(rss_items)
+        try:
+            cfg = policy.config
+            now = self.ctx.get_time()
+            title_index = index_report_titles(stats, rss_items)
+            report = getattr(self, "significance_report", None)
+            if report is None:
+                print("[NotificationPolicy] No significance scores; every item routes to the digest")
+            candidates = candidates_from_significance_report(report, now, title_index)
+            store = (
+                JsonFileDedupStore(cfg.dedup_state_file)
+                if cfg.dedup_state_file
+                else InMemoryDedupStore()
+            )
+            configured = [c for c in configured_channel_names(self.ctx.config) if c != "email"]
+            result = policy.evaluate(
+                candidates,
+                now=now,
+                push_allowed=bool(getattr(schedule, "push", True)),
+                configured_channels=configured,
+                dedup_store=store,
+            )
+            dispatcher = self.ctx.create_notification_dispatcher()
+            senders = build_dispatcher_urgent_senders(
+                dispatcher, title_index, proxy_url=self.proxy_url, mode=mode
+            )
+            attempts = deliver_urgent(
+                result, senders, now=now, max_attempts=cfg.max_delivery_attempts, dedup_store=store
+            )
+            self.notification_policy_result = result
+            self.notification_policy_deliveries = attempts
+            print(f"[NotificationPolicy] {summarize_for_log(result, attempts)}")
+        except Exception as exc:
+            print(f"[NotificationPolicy] Policy failed ({type(exc).__name__}); sending the digest unchanged")
+            return stats, rss_items, rss_new_items, has_digest
+
+        if cfg.digest_excludes_no_push:
+            muted = [d.article_key for d in result.by_route(Route.NO_PUSH)]
+            stats = prune_report_groups(stats, "hotlist", muted) or []
+            rss_items = prune_report_groups(rss_items, "rss", muted)
+            rss_new_items = prune_report_groups(rss_new_items, "rss", muted)
+            has_digest = self._has_valid_content(stats, new_titles) or bool(rss_items)
+        return stats, rss_items, rss_new_items, has_digest
+
     def _send_notification_if_needed(
         self,
         stats: List[Dict],
@@ -840,6 +914,18 @@ class NewsAnalyzer:
             and has_notification
             and has_any_content
         ):
+            # 通知策略（JV-08）：默认关闭，关闭时以下流程与原来完全一致
+            policy = NotificationPolicy(load_policy_config(cfg.get("NOTIFICATION_POLICY")))
+            if policy.enabled:
+                stats, rss_items, rss_new_items, has_digest = self._apply_notification_policy(
+                    policy, stats, rss_items, rss_new_items, new_titles, mode, schedule
+                )
+                news_count = sum(len(stat.get("titles", [])) for stat in stats) if stats else 0
+                rss_count = sum(stat.get("count", 0) for stat in rss_items) if rss_items else 0
+                if not has_digest:
+                    print("[NotificationPolicy] Nothing left for the digest after routing; skipping digest")
+                    return False
+
             # 输出推送内容统计
             content_parts = []
             if news_count > 0:
