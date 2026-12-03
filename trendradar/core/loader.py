@@ -6,12 +6,14 @@
 """
 
 import os
+from dataclasses import asdict
 from pathlib import Path
 from typing import Dict, Any, Optional
 
 import yaml
 
 from .config import parse_multi_account_config, validate_paired_configs
+from .jev_config import JevSettings
 from trendradar.utils.time import DEFAULT_TIMEZONE
 
 
@@ -325,6 +327,9 @@ def _load_ai_filter_config(config_data: Dict) -> Dict:
         "UPDATE_TAGS_PROMPT_FILE": ai_filter.get("update_tags_prompt_file", "update_tags_prompt.txt"),
         "RECLASSIFY_THRESHOLD": ai_filter.get("reclassify_threshold", 0.6),
         "MIN_SCORE": float(ai_filter.get("min_score", 0)),
+        # Observe-only Jev classification; also requires jev.enabled and jev.mode shadow/hybrid.
+        "JEV_SHADOW": ai_filter.get("jev_shadow", False) is True,
+        "JEV_SHADOW_IMPORTANCE": ai_filter.get("jev_shadow_importance", True) is not False,
     }
 
 
@@ -578,6 +583,7 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
 
     # AI 模型共享配置
     config["AI"] = _load_ai_config(config_data)
+    config["JEV"] = asdict(JevSettings.from_mapping(config_data.get("jev")))
 
     # AI 分析配置
     config["AI_ANALYSIS"] = _load_ai_analysis_config(config_data)

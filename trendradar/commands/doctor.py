@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from trendradar import __version__
+from trendradar.core.jev_config import JevSettings, diagnosis
 from trendradar.context import AppContext
 from trendradar.core import load_config, parse_multi_account_config, validate_paired_configs
 
@@ -126,6 +127,8 @@ def run_doctor(config_path: Optional[str] = None) -> bool:
 
 
 def _check_with_config(results: List[Tuple[str, str, str]], config: Dict) -> None:
+    state, detail = diagnosis(JevSettings.from_mapping(config.get("JEV")))
+    _record_result(results, state, "Jev decisions", detail)
     # 4) 调度配置检查
     try:
         ctx = AppContext(config)

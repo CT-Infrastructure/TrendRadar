@@ -4,6 +4,7 @@ WORKDIR /app
 
 # Latest releases available at https://github.com/aptible/supercronic/releases
 ARG TARGETARCH
+ARG INSTALL_JEV=false
 ENV SUPERCRONIC_VERSION=v0.2.39
 
 RUN set -ex && \
@@ -56,13 +57,15 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 # Install dependencies first to reuse Docker layer caching
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-install-project --no-dev
+    if [ "$INSTALL_JEV" = true ]; then set -- --extra jev --no-group legacy-retries; else set --; fi && \
+    uv sync --locked --no-install-project --no-dev "$@"
 
 # Copy project code and install the project
 COPY docker/manage.py .
 COPY trendradar/ ./trendradar/
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev
+    if [ "$INSTALL_JEV" = true ]; then set -- --extra jev --no-group legacy-retries; else set --; fi && \
+    uv sync --locked --no-dev "$@"
 
 ENV PATH="/app/.venv/bin:$PATH"
 

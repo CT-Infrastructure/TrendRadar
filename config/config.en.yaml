@@ -216,6 +216,11 @@ ai_filter:
   # Tag update prompt template (AI compares old vs new tags when interests change)
   update_tags_prompt_file: "update_tags_prompt.txt"
 
+  # Jev shadow classification (observe only; never changes results or notifications).
+  # Runs only when this is true AND jev.enabled is true with jev.mode shadow or hybrid.
+  jev_shadow: false
+  jev_shadow_importance: true             # also ask for a newsworthiness Score in the same call
+
 
 # ===============================================================
 # 5. Push Content Control
@@ -347,6 +352,22 @@ storage:
   pull:
     enabled: false                    # Enable auto-pull on startup (true=on, false=off)
     days: 7                           # Pull the last N days of data
+
+
+# Optional TypeSafe decisions. Installation: docs/jev-decision-client.md.
+# Set TYPESAFE_API_KEY only in the server environment.
+# Shadow records decisions for callers to inspect. Hybrid permits callers to apply them.
+jev:
+  enabled: false
+  mode: "off"                   # off, shadow or hybrid
+  model: "jev-latest"
+  timeout_seconds: 10           # total wall-clock time, including retries
+  max_concurrency: 2
+  request_budget: 25            # billed attempts per run, including retries
+  max_retries: 1
+  circuit_failures: 3
+  circuit_cooldown_seconds: 30
+  failure_policy: "fallback"    # fallback or abstain
 
 
 # ===============================================================
