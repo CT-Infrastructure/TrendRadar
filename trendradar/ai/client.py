@@ -7,9 +7,38 @@ AI 客户端模块
 """
 
 import os
-from typing import Any, Dict, List
+from dataclasses import dataclass
+from typing import Any, Dict, Iterable, List, Optional
 
 from litellm import completion
+
+
+# Routed calls never take these from operator extra_params. Model, fallbacks, credentials,
+# endpoints and tool permissions come only from the validated route and the operator's ai section.
+PROTECTED_ROUTED_KEYS = frozenset({
+    "model", "messages", "fallbacks", "context_window_fallback_dict", "api_key", "api_base", "base_url",
+    "api_version", "custom_llm_provider", "deployment_id", "organization", "tools", "tool_choice",
+    "functions", "function_call", "parallel_tool_calls", "mock_response", "litellm_params",
+    "num_retries", "max_retries", "timeout", "max_tokens", "max_completion_tokens", "n", "stream",
+})
+_PROTECTED_PREFIXES = ("aws_", "vertex_", "azure_", "watsonx_", "api_", "litellm_")
+
+
+class RouteRejected(ValueError):
+    """A routed call named a model outside the operator allowlist."""
+
+
+@dataclass(frozen=True)
+class ChatOutcome:
+    content: str
+    model: str
+    prompt_tokens: Optional[int] = None
+    completion_tokens: Optional[int] = None
+
+
+def _usage_count(usage: Any, name: str) -> Optional[int]:
+    value = usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
+    return value if type(value) is int and value >= 0 else None
 
 
 class AIClient:
@@ -112,6 +141,62 @@ class AIClient:
                 for item in content
             )
         return content or ""
+
+    def chat_routed(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        model: str,
+        allowed_models: Iterable[str],
+        max_tokens: int,
+        timeout: float,
+        fallbacks: Iterable[str] = (),
+        num_retries: int = 0,
+    ) -> ChatOutcome:
+        """Call one allowlisted model. There are no free-form keyword arguments.
+
+        The credentials and endpoint come from the operator's ai section only. Fallback models
+        outside the allowlist are dropped. Operator extra_params cannot change the model,
+        fallbacks, credentials, endpoint, limits or tool permissions.
+        """
+        allowed = frozenset(allowed_models)
+        if not isinstance(model, str) or model not in allowed:
+            raise RouteRejected("model is not in the operator allowlist")
+        params: Dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "temperature": self.temperature,
+            "timeout": timeout,
+            "num_retries": num_retries,
+            "max_tokens": max_tokens,
+        }
+        if self.api_key:
+            params["api_key"] = self.api_key
+        if self.api_base:
+            params["api_base"] = self.api_base
+        approved = [m for m in dict.fromkeys(fallbacks) if m in allowed and m != model]
+        if approved:
+            params["fallbacks"] = approved
+        for key, value in self.extra_params.items():
+            if (isinstance(key, str) and key not in params and key not in PROTECTED_ROUTED_KEYS
+                    and not key.startswith(_PROTECTED_PREFIXES)):
+                params[key] = value
+
+        response = completion(**params)
+        content = response.choices[0].message.content
+        if isinstance(content, list):
+            content = "\n".join(
+                item.get("text", str(item)) if isinstance(item, dict) else str(item)
+                for item in content
+            )
+        usage = getattr(response, "usage", None)
+        used_model = getattr(response, "model", None)
+        return ChatOutcome(
+            content=content or "",
+            model=used_model if isinstance(used_model, str) and used_model else model,
+            prompt_tokens=_usage_count(usage, "prompt_tokens") if usage is not None else None,
+            completion_tokens=_usage_count(usage, "completion_tokens") if usage is not None else None,
+        )
 
     def validate_config(self) -> tuple[bool, str]:
         """

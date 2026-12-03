@@ -20,6 +20,7 @@ from trendradar.crawler import DataFetcher
 from trendradar.storage import convert_crawl_results_to_news_data
 from trendradar.utils.time import DEFAULT_TIMEZONE, is_within_days, calculate_days_old
 from trendradar.ai import AIAnalyzer, AIAnalysisResult
+from trendradar.ai.routing import high_significance_from
 from trendradar.core.scheduler import ResolvedSchedule
 from trendradar.commands import check_all_versions, run_doctor, run_test_notification, handle_status_commands
 from trendradar.commands.version import _fetch_remote_version, _parse_version
@@ -336,7 +337,13 @@ class NewsAnalyzer:
         try:
             ai_config = self.ctx.config.get("AI", {})
             debug_mode = self.ctx.config.get("DEBUG", False)
-            analyzer = AIAnalyzer(ai_config, analysis_config, self.ctx.get_time, debug=debug_mode)
+            # Optional ai_routing: one router per run so every routed call shares the run budget.
+            # Disabled (the default) returns None and the existing single-model path runs unchanged.
+            router = self.ctx.get_ai_router()
+            # #8's significance-assessment/1 report, when that feature is present and enabled.
+            significance = high_significance_from(getattr(self, "significance_report", None))
+            analyzer = AIAnalyzer(ai_config, analysis_config, self.ctx.get_time, debug=debug_mode,
+                                  router=router, high_significance=significance)
 
             # 确定 AI 分析使用的模式
             ai_mode_config = analysis_config.get("MODE", "follow_report")
@@ -1404,6 +1411,8 @@ class NewsAnalyzer:
         # 调度系统
         scheduler = self.ctx.create_scheduler()
         schedule = scheduler.resolve()
+        # ai_routing's period budget can follow the schedule period (period_scope: schedule_period).
+        self.ctx.schedule_period_key = schedule.period_key
 
         # 使用 schedule 决定的 report_mode 覆盖全局配置
         effective_mode = schedule.report_mode

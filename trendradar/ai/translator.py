@@ -37,7 +37,7 @@ class BatchTranslationResult:
 class AITranslator:
     """AI 翻译器"""
 
-    def __init__(self, translation_config: Dict[str, Any], ai_config: Dict[str, Any]):
+    def __init__(self, translation_config: Dict[str, Any], ai_config: Dict[str, Any], router: Any = None):
         """
         初始化 AI 翻译器
 
@@ -55,6 +55,8 @@ class AITranslator:
 
         # 创建 AI 客户端（基于 LiteLLM）
         self.client = AIClient(ai_config)
+        # Optional run-scoped AIRouter. None keeps the existing single-model requests.
+        self.router = router
 
         # 加载提示词模板
         self.system_prompt, self.user_prompt_template = load_prompt_template(
@@ -289,4 +291,9 @@ class AITranslator:
             messages.append({"role": "system", "content": self.system_prompt})
         messages.append({"role": "user", "content": user_prompt})
 
-        return self.client.chat(messages)
+        if self.router is None:
+            return self.client.chat(messages)
+        from trendradar.ai.routing import routed_chat
+
+        return routed_chat(self.router, self.client, messages,
+                           route=self.router.settings.translation_route, purpose="translation")

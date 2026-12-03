@@ -42,8 +42,11 @@ class AIFilter:
         filter_config: Dict[str, Any],
         get_time_func: Callable,
         debug: bool = False,
+        router: Any = None,
     ):
         self.client = AIClient(ai_config)
+        # Optional run-scoped AIRouter. None keeps the existing single-model requests.
+        self.router = router
         self.filter_config = filter_config
         self.batch_size = filter_config.get("BATCH_SIZE", 200)
         self.get_time_func = get_time_func
@@ -116,6 +119,14 @@ class AIFilter:
 
         return content
 
+    def _chat(self, messages: List[Dict[str, str]]) -> str:
+        if self.router is None:
+            return self.client.chat(messages)
+        from trendradar.ai.routing import routed_chat
+
+        return routed_chat(self.router, self.client, messages,
+                           route=self.router.settings.filter_route, purpose="filter")
+
     def extract_tags(self, interests_content: str) -> List[Dict]:
         """
         阶段 A：从兴趣描述中提取结构化标签
@@ -144,7 +155,7 @@ class AIFilter:
             print(f"[AI Filter][DEBUG] === End of prompt ===")
 
         try:
-            response = self.client.chat(messages)
+            response = self._chat(messages)
 
             if self.debug:
                 print(f"\n[AI Filter][DEBUG] === Raw AI tag extraction response ===")
@@ -221,7 +232,7 @@ class AIFilter:
             print(f"[AI Filter][DEBUG] === End of prompt ===")
 
         try:
-            response = self.client.chat(messages)
+            response = self._chat(messages)
 
             if self.debug:
                 print(f"\n[AI Filter][DEBUG] === Raw AI tag update response ===")
@@ -376,7 +387,7 @@ class AIFilter:
             print(f"[AI Filter][DEBUG] === End of prompt (length: {sum(len(m['content']) for m in messages)} characters) ===")
 
         try:
-            response = self.client.chat(messages)
+            response = self._chat(messages)
 
             return self._parse_classify_response(response, titles, tags)
         except Exception as e:

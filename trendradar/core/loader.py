@@ -276,6 +276,18 @@ def _load_ai_config(config_data: Dict) -> Dict:
     }
 
 
+def _load_ai_routing_config(config_data: Dict) -> Dict:
+    """加载模型路由与预算配置。关闭时不校验其余字段，保证回滚开关始终可用。"""
+    from .ai_routing_config import AIRoutingSettings
+
+    raw = config_data.get("ai_routing")
+    override = _get_env_bool("AI_ROUTING_ENABLED")
+    enabled = override if override is not None else (isinstance(raw, dict) and raw.get("enabled") is True)
+    if not enabled:
+        return AIRoutingSettings().as_mapping()
+    return AIRoutingSettings.from_mapping(raw, enabled_override=True).as_mapping()
+
+
 def _load_ai_analysis_config(config_data: Dict) -> Dict:
     """加载 AI 分析配置（功能配置，模型配置见 _load_ai_config）"""
     ai_config = config_data.get("ai_analysis", {})
@@ -589,6 +601,8 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
 
     # AI 分析配置
     config["AI_ANALYSIS"] = _load_ai_analysis_config(config_data)
+    # 可选的模型路由与预算（默认关闭；AI_ROUTING_ENABLED=false 可立即回滚）
+    config["AI_ROUTING"] = _load_ai_routing_config(config_data)
 
     # AI 翻译配置
     config["AI_TRANSLATION"] = _load_ai_translation_config(config_data)
