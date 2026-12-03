@@ -60,6 +60,8 @@ class AIAnalysisResult:
     ai_mode: str = ""                    # AI 分析使用的模式 (daily/current/incremental)
     include_rss: bool = True             # 是否启用 RSS 分析
     include_standalone: bool = False     # 是否启用独立展示区分析
+    review_required: bool = False        # 路由要求人工复核
+    routing: List[Dict[str, Any]] = field(default_factory=list)  # 路由与预算审计记录（未启用路由时为空）
 
 
 class PreparedNewsContent(NamedTuple):
@@ -81,6 +83,8 @@ class AIAnalyzer:
         analysis_config: Dict[str, Any],
         get_time_func: Callable,
         debug: bool = False,
+        router: Any = None,
+        high_significance: Optional[bool] = None,
     ):
         """
         初始化 AI 分析器
@@ -95,6 +99,9 @@ class AIAnalyzer:
         self.analysis_config = analysis_config
         self.get_time_func = get_time_func
         self.debug = debug
+        # 可选的 AIRouter（trendradar.ai.routing）。None 时保持原有单模型路径不变。
+        self.router = router
+        self.high_significance = high_significance
 
         # 创建 AI 客户端（基于 LiteLLM）
         self.client = AIClient(ai_config)
@@ -170,7 +177,7 @@ class AIAnalyzer:
         total_news = prepared.hotlist_total + prepared.rss_total
 
         if not prepared.news_content and not prepared.rss_content:
-            return AIAnalysisResult(
+            skipped = AIAnalysisResult(
                 success=False,
                 skipped=True,
                 error="No new trending content in this run; skipping AI analysis",
@@ -180,13 +187,56 @@ class AIAnalyzer:
                 analyzed_news=0,
                 max_news_limit=self.max_news
             )
-
-        # 构建提示词
-        current_time = self.get_time_func().strftime("%Y-%m-%d %H:%M:%S")
+            if self.router is not None:
+                # Deterministic no-model path: Jev is not asked and no model is called.
+                skipped.routing = [self.router.record_skip(self.router.choose_route(has_content=False))]
+            return skipped
 
         # 提取关键词
         if not keywords:
             keywords = [s.get("word", "") for s in stats if s.get("word")] if stats else []
+
+        def build_prompt(content: PreparedNewsContent) -> tuple[str, int]:
+            return self._build_user_prompt(
+                content, report_mode, report_type, platforms, keywords, standalone_data
+            )
+
+        if self.router is not None:
+            return self._analyze_routed(stats, rss_stats, prepared, build_prompt, report_mode, keywords)
+
+        user_prompt, standalone_count = build_prompt(prepared)
+        self._debug_prompt(user_prompt)
+
+        # 调用 AI API（使用 LiteLLM）
+        try:
+            response = self._call_ai(user_prompt)
+            result = self._parse_response(response)
+
+            # JSON 解析失败时的重试兜底（仅重试一次）
+            if result.error and "JSON parse error" in result.error:
+                print(f"[AI] JSON parsing failed; asking AI to repair the response...")
+                retry_result = self._retry_fix_json(response, result.error)
+                if retry_result and retry_result.success and not retry_result.error:
+                    print("[AI] JSON repair succeeded")
+                    retry_result.raw_response = response
+                    result = retry_result
+                else:
+                    print("[AI] JSON repair failed; falling back to the original text")
+
+            return self._finish_result(result, prepared, total_news, standalone_count)
+        except Exception as e:
+            return AIAnalysisResult(success=False, error=self._friendly_error(e))
+
+    def _build_user_prompt(
+        self,
+        prepared: PreparedNewsContent,
+        report_mode: str,
+        report_type: str,
+        platforms: Optional[List[str]],
+        keywords: Optional[List[str]],
+        standalone_data: Optional[Dict],
+    ) -> tuple[str, int]:
+        current_time = self.get_time_func().strftime("%Y-%m-%d %H:%M:%S")
 
         # 使用安全的字符串替换，避免模板中其他花括号（如 JSON 示例）被误解析
         user_prompt = self.user_prompt_template
@@ -207,7 +257,9 @@ class AIAnalyzer:
         if self.include_standalone and standalone_data:
             standalone_content, standalone_count = self._prepare_standalone_content(standalone_data)
         user_prompt = user_prompt.replace("{standalone_content}", standalone_content)
+        return user_prompt, standalone_count
 
+    def _debug_prompt(self, user_prompt: str) -> None:
         if self.debug:
             print("\n" + "=" * 80)
             print("[AI DEBUG] Complete prompt sent to AI")
@@ -219,61 +271,134 @@ class AIAnalyzer:
             print(user_prompt)
             print("=" * 80 + "\n")
 
-        # 调用 AI API（使用 LiteLLM）
-        try:
-            response = self._call_ai(user_prompt)
-            result = self._parse_response(response)
+    def _messages(self, user_prompt: str) -> List[Dict[str, str]]:
+        messages = []
+        if self.system_prompt:
+            messages.append({"role": "system", "content": self.system_prompt})
+        messages.append({"role": "user", "content": user_prompt})
+        return messages
 
-            # JSON 解析失败时的重试兜底（仅重试一次）
-            if result.error and "JSON parse error" in result.error:
-                print(f"[AI] JSON parsing failed; asking AI to repair the response...")
-                retry_result = self._retry_fix_json(response, result.error)
-                if retry_result and retry_result.success and not retry_result.error:
-                    print("[AI] JSON repair succeeded")
-                    retry_result.raw_response = response
-                    result = retry_result
-                else:
-                    print("[AI] JSON repair failed; falling back to the original text")
+    @staticmethod
+    def _friendly_error(e: Exception) -> str:
+        error_type = type(e).__name__
+        error_msg = str(e)
 
-            # 如果配置未启用 RSS 分析，强制清空 AI 返回的 RSS 洞察
-            if not self.include_rss:
-                result.rss_insights = ""
+        # 截断过长的错误消息
+        if len(error_msg) > 200:
+            error_msg = error_msg[:200] + "..."
+        return f"AI analysis failed ({error_type}): {error_msg}"
 
-            # 如果配置未启用 standalone 分析，强制清空
-            if not self.include_standalone:
-                result.standalone_summaries = {}
+    def _analyze_routed(
+        self,
+        stats: List[Dict],
+        rss_stats: Optional[List[Dict]],
+        prepared: PreparedNewsContent,
+        build_prompt: Callable[[PreparedNewsContent], tuple],
+        report_mode: str,
+        keywords: Optional[List[str]],
+    ) -> AIAnalysisResult:
+        """Route through operator-allowlisted models and budgets. No call unless every gate passes."""
+        router = self.router
+        first = len(router.records)
+        total_news = prepared.hotlist_total + prepared.rss_total
+        # Jev sees counts and keywords only, never article text or credentials.
+        state = {
+            "report_mode": report_mode,
+            "hotlist_count": prepared.hotlist_total,
+            "rss_count": prepared.rss_total,
+            "keywords": [str(k)[:64] for k in (keywords or [])[:10]],
+        }
+        choice = router.choose_route(has_content=True, state=state, high_significance=self.high_significance)
+        built: Dict[int, tuple] = {}
 
-            # 填充统计数据
-            result.total_news = total_news
-            result.hotlist_count = prepared.hotlist_total
-            result.rss_count = prepared.rss_total
-            result.analyzed_news = prepared.analyzed_count
-            result.hotlist_analyzed = prepared.hotlist_analyzed
-            result.rss_analyzed = prepared.rss_analyzed
-            result.standalone_analyzed = standalone_count
-            result.max_news_limit = self.max_news
-            result.include_rss = self.include_rss
-            result.include_standalone = self.include_standalone
+        def build_messages(route_max_news: int) -> List[Dict[str, str]]:
+            cap = min(self.max_news, route_max_news)
+            if cap not in built:
+                content = self._prepare_news_content(stats, rss_stats, max_news=cap)
+                user_prompt, standalone_count = build_prompt(content)
+                built[cap] = (content, standalone_count, self._messages(user_prompt))
+            return built[cap][2]
+
+        plan = router.plan(choice, build_messages)
+
+        def finish(result: AIAnalysisResult) -> AIAnalysisResult:
+            result.review_required = plan.review_required
+            result.routing = router.records[first:]
             return result
+
+        if not plan.callable:
+            router.execute(plan, self.client)
+            print(f"[AI] Routing made no model call ({plan.route}): {', '.join(plan.reasons)}")
+            return finish(AIAnalysisResult(
+                success=False, skipped=True,
+                error=f"AI routing made no model call: {', '.join(plan.reasons) or 'skip'}",
+                total_news=total_news, hotlist_count=prepared.hotlist_total, rss_count=prepared.rss_total,
+                analyzed_news=0, max_news_limit=self.max_news,
+            ))
+
+        content, standalone_count, messages = built[min(self.max_news, plan.max_news)]
+        self._debug_prompt(messages[-1]["content"])
+        model_display = plan.model.replace("/", "/\u200b")
+        print(f"[AI] Route: {plan.route}; model: {model_display}")
+        try:
+            response = router.execute(plan, self.client, purpose="analysis")
+            result = self._parse_response(response)
+            if result.error and "JSON parse error" in result.error:
+                repair = router.plan(choice, lambda _cap: self._repair_messages(response, result.error))
+                if repair.callable:
+                    print("[AI] JSON parsing failed; asking the routed model to repair the response...")
+                    try:
+                        retry_result = self._parse_response(router.execute(repair, self.client, purpose="json_repair"))
+                    except Exception as e:
+                        print(f"[AI] JSON repair retry failed: {type(e).__name__}")
+                        retry_result = None
+                    if retry_result and retry_result.success and not retry_result.error:
+                        retry_result.raw_response = response
+                        result = retry_result
+                else:
+                    router.execute(repair, self.client, purpose="json_repair")
+                    print("[AI] JSON repair skipped by routing budget; using the original text")
+            result = self._finish_result(result, content, total_news, standalone_count)
+            result.max_news_limit = min(self.max_news, plan.max_news)
+            return finish(result)
         except Exception as e:
-            error_type = type(e).__name__
-            error_msg = str(e)
+            return finish(AIAnalysisResult(success=False, error=self._friendly_error(e)))
 
-            # 截断过长的错误消息
-            if len(error_msg) > 200:
-                error_msg = error_msg[:200] + "..."
-            friendly_msg = f"AI analysis failed ({error_type}): {error_msg}"
+    def _finish_result(
+        self,
+        result: AIAnalysisResult,
+        prepared: PreparedNewsContent,
+        total_news: int,
+        standalone_count: int,
+    ) -> AIAnalysisResult:
+        # 如果配置未启用 RSS 分析，强制清空 AI 返回的 RSS 洞察
+        if not self.include_rss:
+            result.rss_insights = ""
 
-            return AIAnalysisResult(
-                success=False,
-                error=friendly_msg
-            )
+        # 如果配置未启用 standalone 分析，强制清空
+        if not self.include_standalone:
+            result.standalone_summaries = {}
+
+        # 填充统计数据
+        result.total_news = total_news
+        result.hotlist_count = prepared.hotlist_total
+        result.rss_count = prepared.rss_total
+        result.analyzed_news = prepared.analyzed_count
+        result.hotlist_analyzed = prepared.hotlist_analyzed
+        result.rss_analyzed = prepared.rss_analyzed
+        result.standalone_analyzed = standalone_count
+        result.max_news_limit = self.max_news
+        result.include_rss = self.include_rss
+        result.include_standalone = self.include_standalone
+        return result
 
     def _prepare_news_content(
         self,
         stats: List[Dict],
         rss_stats: Optional[List[Dict]] = None,
+        max_news: Optional[int] = None,
     ) -> PreparedNewsContent:
+        limit = self.max_news if max_news is None else max_news
         news_lines = []
         rss_lines = []
         news_count = 0
@@ -332,14 +457,14 @@ class AIAnalyzer:
                         news_lines.append(line)
 
                         news_count += 1
-                        if news_count >= self.max_news:
+                        if news_count >= limit:
                             break
-                if news_count >= self.max_news:
+                if news_count >= limit:
                     break
 
         # RSS 内容（仅在启用时构建）
         if self.include_rss and rss_stats:
-            remaining = self.max_news - news_count
+            remaining = limit - news_count
             for stat in rss_stats:
                 if rss_count >= remaining:
                     break
@@ -389,12 +514,7 @@ class AIAnalyzer:
 
     def _call_ai(self, user_prompt: str) -> str:
         """调用 AI API（使用 LiteLLM）"""
-        messages = []
-        if self.system_prompt:
-            messages.append({"role": "system", "content": self.system_prompt})
-        messages.append({"role": "user", "content": user_prompt})
-
-        return self.client.chat(messages)
+        return self.client.chat(self._messages(user_prompt))
 
     def _retry_fix_json(self, original_response: str, error_msg: str) -> Optional[AIAnalysisResult]:
         """
@@ -409,7 +529,18 @@ class AIAnalyzer:
         Returns:
             修复后的分析结果，失败时返回 None
         """
-        messages = [
+        messages = self._repair_messages(original_response, error_msg)
+
+        try:
+            response = self.client.chat(messages)
+            return self._parse_response(response)
+        except Exception as e:
+            print(f"[AI] JSON repair retry failed: {type(e).__name__}: {e}")
+            return None
+
+    @staticmethod
+    def _repair_messages(original_response: str, error_msg: str) -> List[Dict[str, str]]:
+        return [
             {
                 "role": "system",
                 "content": (
@@ -432,13 +563,6 @@ class AIAnalyzer:
                 ),
             },
         ]
-
-        try:
-            response = self.client.chat(messages)
-            return self._parse_response(response)
-        except Exception as e:
-            print(f"[AI] JSON repair retry failed: {type(e).__name__}: {e}")
-            return None
 
     def _format_time_range(self, first_time: str, last_time: str) -> str:
         """格式化时间范围（简化显示，只保留时分）"""

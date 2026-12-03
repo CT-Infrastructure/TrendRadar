@@ -86,6 +86,10 @@ class AppContext:
         )
         # Observe-only headline classification results (ai_filter.jev_shadow). Never read by reports.
         self.jev_shadow_recorder = jev_shadow_recorder
+        # ai_routing shares this run's Jev client and one budget across analysis, filter and translation.
+        self.schedule_period_key: Optional[str] = None
+        self._ai_router = None
+        self._ai_router_built = False
 
     # === 配置访问 ===
 
@@ -479,7 +483,7 @@ class AppContext:
         trans_config = self.config.get("AI_TRANSLATION", {})
         if trans_config.get("ENABLED", False):
             ai_config = self.config.get("AI", {})
-            translator = AITranslator(trans_config, ai_config)
+            translator = AITranslator(trans_config, ai_config, router=self.get_ai_router())
 
         return NotificationDispatcher(
             config=self.config,
@@ -507,6 +511,20 @@ class AppContext:
             )
         return self._scheduler
 
+    # === AI 模型路由与预算 ===
+
+    def get_ai_router(self):
+        """Return the run's AIRouter, or None when ai_routing is off (the default)."""
+        if not self._ai_router_built:
+            from trendradar.ai.routing import build_router
+
+            self._ai_router = build_router(
+                self.config, now=self.get_time(), schedule_period_key=self.schedule_period_key,
+                decision_client=self.jev_client,
+            )
+            self._ai_router_built = True
+        return self._ai_router
+
     # === AI 智能筛选 ===
 
     def _get_ai_filter_pipeline(self) -> "AIFilterPipeline":
@@ -522,6 +540,7 @@ class AppContext:
             get_time_func=self.get_time,
             jev_client=self.jev_client,
             jev_shadow_recorder=self.jev_shadow_recorder,
+            router=self.get_ai_router(),
         )
 
     def _default_jev_shadow_recorder(self, storage):
