@@ -447,6 +447,14 @@ ai_analysis:
                                     # true = full trajectory (e.g. 1(09:30)→2(10:00)); more accurate but costs 0.5~1x more tokens
                                     # false = simplified format (rank range + occurrence count); cheaper
 
+# Optional editorial evidence checks for AI analysis. docs/editorial-evidence.md.
+# Compares summary sentences with retrieved headline text. This is not fact verification.
+editorial_evidence:
+  enabled: false
+  jev_advisory: false           # also ask the jev client for advisory source-quality flags
+  min_support: 0.6              # share of a claim's terms found in one source
+  corroboration: 2              # distinct sources required for a high-consequence claim
+
 
 
 
