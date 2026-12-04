@@ -187,6 +187,18 @@ def run_keyword(fixture: Fixture) -> ArmRun:
     return ArmRun("keyword", predictions, item_latency_ms=[0.0] * len(predictions))
 
 
+def _prompt_text(message):
+    """Message text, with a #11 quoted data message expanded to its source text (works with or without #11)."""
+    content = message["content"]
+    try:
+        data = json.loads(content)
+    except ValueError:
+        return content
+    if isinstance(data, dict) and data.get("trust") == "untrusted" and isinstance(data.get("sources"), dict):
+        return "\n".join(str(v) for v in data["sources"].values())
+    return content
+
+
 class SimulatedChatClient:
     """Stands in for ``AIClient``: parses the real classification prompt and answers in its JSON format."""
 
@@ -198,8 +210,8 @@ class SimulatedChatClient:
         self.calls: List[Dict[str, Any]] = []
 
     def chat(self, messages: List[Dict[str, str]], **kwargs) -> str:
-        prompt = "\n".join(m["content"] for m in messages)
-        ids = [int(i) for i in self._line.findall(messages[-1]["content"])]
+        prompt = "\n".join(_prompt_text(m) for m in messages)
+        ids = [int(i) for i in self._line.findall(prompt)]
         batch_key = ",".join(self.index[i]["id"] for i in ids)
         roll = _rng(self.seed, "litellm-batch", batch_key).random()
         call = {"ids": ids, "prompt": prompt, "mode": "ok"}

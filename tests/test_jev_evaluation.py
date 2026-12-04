@@ -114,8 +114,9 @@ class HarnessTests(unittest.TestCase):
         with mock.patch.object(ev.SimulatedChatClient, "chat", spy):
             run = ev.run_litellm(self.fixture, self.fixture.config["seed"], keyword)
         self.assertEqual(len(captured), 7)  # 56 items / batch size 8
-        self.assertIn("## Classification tags", captured[0][-1]["content"])
-        self.assertIn("1. AI & Semiconductors", captured[0][-1]["content"])
+        prompt = "\n".join(m["content"] for m in captured[0])
+        self.assertIn("## Classification tags", prompt)
+        self.assertIn("1. AI & Semiconductors", prompt)
         self.assertIn("invalid_json", [r["status"] for r in run.requests])
         invalid = {p.outcome for p in run.predictions if p.status == "invalid_response"}
         # Before #5 the parser reports invalid JSON as a zero-match batch; after it, the batch fails and falls back.
