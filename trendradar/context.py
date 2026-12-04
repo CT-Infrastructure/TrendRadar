@@ -557,7 +557,32 @@ class AppContext:
 
     def cleanup(self):
         """清理资源"""
+        self.report_jev_metrics()
         if self._storage_manager:
             self._storage_manager.cleanup_old_data()
             self._storage_manager.cleanup()
             self._storage_manager = None
+
+    @property
+    def jev_metrics(self):
+        """The run's local Jev metrics collector (a no-op unless TRENDRADAR_JEV_METRICS is set)."""
+        from trendradar.ai.jev_metrics import NULL_METRICS
+        return getattr(self.jev_client, "metrics_collector", NULL_METRICS)
+
+    def report_jev_metrics(self) -> None:
+        """At the end of a run, print the Jev metrics line and save the local snapshot if configured.
+
+        Does nothing while metrics are off (the default). Never raises.
+        """
+        from trendradar.ai.jev_metrics import flush as flush_jev_metrics
+        metrics = self.jev_metrics
+        if not getattr(metrics, "enabled", False) or getattr(self, "_jev_metrics_reported", False):
+            return
+        self._jev_metrics_reported = True
+        try:
+            print(metrics.summary_line())
+            path = flush_jev_metrics(metrics)
+            if path is not None:
+                print(f"[Jev Metrics] Snapshot saved: {path}")
+        except Exception as exc:
+            print(f"[Jev Metrics] Could not save the snapshot: {type(exc).__name__}")

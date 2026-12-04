@@ -138,6 +138,9 @@ def _check_with_config(results: List[Tuple[str, str, str]], config: Dict) -> Non
     except Exception as e:
         _record_result(results, "fail", "Schedule configuration", f"Parsing failed: {e}")
 
+    from trendradar.ai.jev_metrics import doctor_detail as jev_metrics_detail
+    _record_result(results, "pass", "Jev metrics", jev_metrics_detail())
+
     # 5) AI 配置检查
     ai_analysis_enabled = config.get("AI_ANALYSIS", {}).get("ENABLED", False)
     ai_translation_enabled = config.get("AI_TRANSLATION", {}).get("ENABLED", False)
