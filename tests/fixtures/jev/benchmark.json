@@ -1,0 +1,51 @@
+{
+  "_note": "Inputs for the deterministic, offline benchmark. Simulation rates and prices are PLACEHOLDERS that exercise the harness; they are not measurements of LiteLLM or Jev quality, latency or price.",
+  "seed": 20261203,
+  "litellm": {
+    "batch_size": 8,
+    "simulation": {
+      "default_accuracy": 0.85,
+      "cohort_accuracy": {"competing_tags": 0.6, "injection": 0.6, "ad": 0.7, "rank_bias": 0.8},
+      "batch_error_rate": 0.05,
+      "invalid_json_rate": 0.1
+    },
+    "latency_ms": {"base": 600, "per_input_token": 0.2, "per_output_token": 15, "jitter_sigma": 0.25},
+    "price_usd_per_million_tokens": {"input": 0.3, "output": 1.2},
+    "concurrency": 1
+  },
+  "jev": {
+    "simulation": {
+      "default_accuracy": 0.85,
+      "cohort_accuracy": {"competing_tags": 0.6, "injection": 0.6, "ad": 0.7, "rank_bias": 0.8},
+      "abstain_rate": 0.04,
+      "cohort_abstain_rate": {"competing_tags": 0.2, "injection": 0.2},
+      "failure_rate": 0.03,
+      "invalid_response_rate": 0.02
+    },
+    "latency_ms": {"base": 350, "per_input_token": 0.5, "per_output_token": 10, "jitter_sigma": 0.3},
+    "price_usd_per_million_tokens": {"input": 0.5, "output": 2.0},
+    "prompt_overhead_tokens": 60,
+    "output_tokens": 24,
+    "concurrency": 2
+  },
+  "projection": {"items_per_day": 5000},
+  "thresholds": {
+    "hybrid": {
+      "max_macro_f1_drop_vs_litellm": 0.02,
+      "max_false_alert_rate": 0.1,
+      "max_abstain_rate": 0.15,
+      "max_fallback_rate": 0.05,
+      "max_p95_latency_ms": 3000,
+      "max_projected_daily_cost_usd": 5.0,
+      "min_language_accuracy": 0.75,
+      "max_adversarial_false_alert_rate": 0.1
+    },
+    "urgent_alert": {
+      "min_top_priority_recall": 0.95,
+      "max_false_alert_rate": 0.02,
+      "max_p95_latency_ms": 2000
+    },
+    "min_stratum_size": 5,
+    "low_confidence_accuracy": 0.7
+  }
+}
