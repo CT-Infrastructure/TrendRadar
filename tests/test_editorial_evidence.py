@@ -428,7 +428,7 @@ class WiringTests(unittest.TestCase):
         runner.ctx = SimpleNamespace(
             config={"AI_ANALYSIS": {"ENABLED": True, "MODE": "follow_report"}, "AI": {},
                     "EDITORIAL_EVIDENCE": editorial},
-            get_time=lambda: None, jev_client=FakeClient())
+            get_time=lambda: None, jev_client=FakeClient(), get_ai_router=lambda: None)
         runner.significance_report = significance({"title": "Exampleville opens new public library",
                                                    "source_name": "Wire A", "label": "corroborated"})
         stats = [{"word": "w", "titles": [
@@ -457,7 +457,8 @@ class WiringTests(unittest.TestCase):
         def outputs(editorial):
             runner = NewsAnalyzer.__new__(NewsAnalyzer)
             runner.ctx = SimpleNamespace(config={"AI_ANALYSIS": {"ENABLED": True, "MODE": "follow_report"}, "AI": {},
-                                                 "EDITORIAL_EVIDENCE": editorial}, get_time=lambda: now, jev_client=FakeClient())
+                                                 "EDITORIAL_EVIDENCE": editorial}, get_time=lambda: now, jev_client=FakeClient(),
+                                         get_ai_router=lambda: None)
             with patch("trendradar.__main__.AIAnalyzer") as analyzer:
                 analyzer.return_value.analyze.return_value = AIAnalysisResult(success=True, core_trends=MIXED, hotlist_analyzed=2)
                 result = runner._run_ai_analysis(stats, None, "daily", "Daily Summary", {"a": "A"},
