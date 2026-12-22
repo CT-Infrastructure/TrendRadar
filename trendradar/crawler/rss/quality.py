@@ -28,6 +28,7 @@ injected decision client is supplied. No external service is called here.
 
 import hashlib
 import json
+import math
 import os
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
@@ -50,6 +51,25 @@ _TRACKING_PARAMS = {"fbclid", "gclid", "mc_cid", "mc_eid", "ref", "spm"}
 # Configuration
 # ---------------------------------------------------------------------------
 
+def _parse_non_negative_number(raw: Any, caster: Callable[[Any], Any], label: str) -> Optional[Any]:
+    """Parse an int or float threshold/override value, rejecting bools, NaN/inf, and negatives."""
+    if isinstance(raw, bool):
+        print(f"[RSS quality] Ignoring invalid {label}={raw!r}")
+        return None
+    try:
+        value = caster(raw)
+    except (TypeError, ValueError):
+        print(f"[RSS quality] Ignoring invalid {label}={raw!r}")
+        return None
+    if not math.isfinite(value):
+        print(f"[RSS quality] Ignoring invalid {label}={raw!r}")
+        return None
+    if value < 0:
+        print(f"[RSS quality] Ignoring negative {label}={value!r}")
+        return None
+    return value
+
+
 @dataclass(frozen=True)
 class QualityThresholds:
     """Configurable limits. Defaults are deliberately lenient."""
@@ -65,20 +85,15 @@ class QualityThresholds:
 
     @classmethod
     def from_dict(cls, data: Optional[Dict[str, Any]]) -> "QualityThresholds":
-        data = data or {}
+        if not isinstance(data, dict):
+            return cls()
         kwargs = {}
         for name, default in asdict(cls()).items():
             if name not in data:
                 continue
-            try:
-                value = type(default)(data[name])
-            except (TypeError, ValueError):
-                print(f"[RSS quality] Ignoring invalid threshold {name}={data[name]!r}")
-                continue
-            if value < 0:
-                print(f"[RSS quality] Ignoring negative threshold {name}={value!r}")
-                continue
-            kwargs[name] = value
+            value = _parse_non_negative_number(data[name], type(default), f"threshold {name}")
+            if value is not None:
+                kwargs[name] = value
         return cls(**kwargs)
 
 
@@ -92,13 +107,24 @@ class FeedOverride:
 
     @classmethod
     def from_dict(cls, data: Optional[Dict[str, Any]]) -> "FeedOverride":
-        data = data or {}
-        stale = data.get("stale_after_days")
-        min_items = data.get("min_items")
-        exempt = tuple(sorted(str(x) for x in (data.get("exempt") or []) if str(x) in CHECK_NAMES))
+        if not isinstance(data, dict):
+            return cls()
+        stale_raw = data.get("stale_after_days")
+        min_items_raw = data.get("min_items")
+        stale = _parse_non_negative_number(stale_raw, float, "override stale_after_days") if stale_raw is not None else None
+        min_items = _parse_non_negative_number(min_items_raw, int, "override min_items") if min_items_raw is not None else None
+        raw_exempt = data.get("exempt")
+        if isinstance(raw_exempt, (list, tuple, set)):
+            exempt = tuple(sorted(str(x) for x in raw_exempt if str(x) in CHECK_NAMES))
+        elif isinstance(raw_exempt, str) and raw_exempt in CHECK_NAMES:
+            exempt = (raw_exempt,)
+        else:
+            if raw_exempt is not None:
+                print(f"[RSS quality] Ignoring invalid override exempt={raw_exempt!r}")
+            exempt = ()
         return cls(
-            stale_after_days=float(stale) if stale is not None else None,
-            min_items=int(min_items) if min_items is not None else None,
+            stale_after_days=stale,
+            min_items=min_items,
             exempt=exempt,
         )
 
@@ -115,21 +141,42 @@ class QualityConfig:
     @classmethod
     def from_dict(cls, data: Optional[Dict[str, Any]]) -> "QualityConfig":
         """Accepts either config.yaml (lower-case) or loader (upper-case) keys."""
-        data = {str(k).lower(): v for k, v in (data or {}).items()}
-        overrides = {
-            str(fid): FeedOverride.from_dict({str(k).lower(): v for k, v in (ov or {}).items()})
-            for fid, ov in (data.get("feed_overrides") or {}).items()
-        }
+        if not isinstance(data, dict):
+            if data is not None:
+                print(f"[RSS quality] Ignoring non-dict quality config: {type(data).__name__}")
+            return cls()
+        data = {str(k).lower(): v for k, v in data.items()}
+        raw_overrides = data.get("feed_overrides")
+        overrides: Dict[str, FeedOverride] = {}
+        if isinstance(raw_overrides, dict):
+            for fid, ov in raw_overrides.items():
+                if isinstance(ov, dict):
+                    overrides[str(fid)] = FeedOverride.from_dict({str(k).lower(): v for k, v in ov.items()})
+                elif ov is not None:
+                    print(f"[RSS quality] Ignoring invalid feed_overrides[{fid!r}]")
+        elif raw_overrides is not None:
+            print(f"[RSS quality] Ignoring invalid feed_overrides={raw_overrides!r}")
+
         editorial = data.get("editorial_classification") or {}
         if isinstance(editorial, dict):
             editorial_enabled = bool({str(k).lower(): v for k, v in editorial.items()}.get("enabled", False))
         else:
             editorial_enabled = bool(editorial)
-        thresholds = {str(k).lower(): v for k, v in (data.get("thresholds") or {}).items()}
+
+        raw_thresholds = data.get("thresholds")
+        thresholds = (
+            {str(k).lower(): v for k, v in raw_thresholds.items()}
+            if isinstance(raw_thresholds, dict)
+            else {}
+        )
+        raw_history = data.get("history_size", 20)
+        parsed_history = _parse_non_negative_number(raw_history, int, "history_size")
+        history_size = max(1, parsed_history) if parsed_history is not None else 20
+
         return cls(
             enabled=bool(data.get("enabled", False)),
             cache_dir=str(data.get("cache_dir") or os.path.join("output", "rss_quality")),
-            history_size=max(1, int(data.get("history_size", 20))),
+            history_size=history_size,
             thresholds=QualityThresholds.from_dict(thresholds),
             feed_overrides=overrides,
             editorial_classification=editorial_enabled,
@@ -440,30 +487,37 @@ class FeedQualityEvaluator:
         fingerprint = _fingerprint(_input_payload(observations, as_of, self.config))
         cache = self.load_cache() if (use_cache or write_cache) else {}
 
-        if use_cache and cache.get("report", {}).get("fingerprint") == fingerprint:
-            report = dict(cache["report"])
+        cached_report = cache.get("report")
+        if use_cache and isinstance(cached_report, dict) and cached_report.get("fingerprint") == fingerprint:
+            report = dict(cached_report)
             report["cache_hit"] = True
             return report
 
         # Identical input was handled above, so history is never double-counted.
-        history_all = cache.get("history", {})
+        raw_history = cache.get("history")
+        history_all = raw_history if isinstance(raw_history, dict) else {}
         syndication = _build_syndication(observations)
         feeds = []
         new_history: Dict[str, Any] = {}
         for obs in observations:
-            prior = history_all.get(obs.feed_id, {})
-            outcomes = (list(prior.get("fetch_outcomes", [])) + [obs.error is None])[-self.config.history_size:]
+            raw_prior = history_all.get(obs.feed_id)
+            prior = raw_prior if isinstance(raw_prior, dict) else {}
+            raw_outcomes = prior.get("fetch_outcomes")
+            prior_outcomes = raw_outcomes if isinstance(raw_outcomes, list) else []
+            raw_guid_urls = prior.get("guid_urls")
+            prior_guid_urls = raw_guid_urls if isinstance(raw_guid_urls, dict) else {}
+            outcomes = (list(prior_outcomes) + [obs.error is None])[-self.config.history_size:]
             feed_report = _evaluate_feed(
                 obs,
                 as_of,
                 self.config.thresholds,
                 self.config.feed_overrides.get(obs.feed_id, FeedOverride()),
-                {"fetch_outcomes": outcomes, "guid_urls": prior.get("guid_urls", {})},
+                {"fetch_outcomes": outcomes, "guid_urls": prior_guid_urls},
                 syndication,
             )
             feeds.append(feed_report)
 
-            guid_urls = dict(prior.get("guid_urls", {}))
+            guid_urls = dict(prior_guid_urls)
             for i in obs.items:
                 if i["guid"]:
                     guid_urls[i["guid"]] = i["url"]
@@ -582,7 +636,13 @@ def classify_feed(
     ft = answers.get("feed_type")
     if ft is not None:
         value, conf = getattr(ft, "value", None), getattr(ft, "confidence", None)
-        if value in FEED_TYPES and isinstance(conf, (int, float)) and conf >= min_confidence:
+        if (
+            value in FEED_TYPES
+            and isinstance(conf, (int, float))
+            and not isinstance(conf, bool)
+            and math.isfinite(conf)
+            and conf >= min_confidence
+        ):
             out["feed_type"], out["feed_type_confidence"] = value, round(float(conf), 4)
         else:
             out["reason"] = "low-confidence or out-of-vocabulary feed_type -> unknown"
@@ -592,8 +652,8 @@ def classify_feed(
         # Score answers are numbers in 0..len(criteria)-1 (the decision client returns floats).
         if (
             isinstance(value, (int, float)) and not isinstance(value, bool)
-            and float(value).is_integer() and 0 <= value < len(REVIEW_PRIORITIES)
-            and isinstance(conf, (int, float))
+            and math.isfinite(value) and float(value).is_integer() and 0 <= value < len(REVIEW_PRIORITIES)
+            and isinstance(conf, (int, float)) and not isinstance(conf, bool) and math.isfinite(conf)
         ):
             out["review_priority"] = REVIEW_PRIORITIES[int(value)]
             out["review_priority_confidence"] = round(float(conf), 4)
@@ -648,7 +708,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--json", action="store_true", help="print raw JSON")
     args = parser.parse_args(argv)
     cache = FeedQualityEvaluator(QualityConfig(cache_dir=args.cache_dir)).load_cache()
-    if not cache.get("report"):
+    if not isinstance(cache.get("report"), dict) or not cache.get("report"):
         print(f"No RSS quality report in {args.cache_dir} (enable rss.quality.enabled and run a crawl).")
         return 1
     report = dict(cache["report"], cache_hit=True)

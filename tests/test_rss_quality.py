@@ -108,6 +108,37 @@ class ParserProvenanceTests(unittest.TestCase):
         self.assertEqual(parser.last_stats["raw_entries"], 2)
         self.assertEqual(parser.last_stats["parsed_entries"], 1)
 
+    def test_atom_source_provenance_recorded(self):
+        atom = (
+            '<?xml version="1.0"?>'
+            '<feed xmlns="http://www.w3.org/2005/Atom">'
+            "<title>Agg</title>"
+            "<entry>"
+            "<title>Story 1</title>"
+            '<link href="https://aggregator.test/atom/1"/>'
+            "<id>atom-1</id>"
+            "<source><title>Origin Atom</title><link href=\"https://origin.test/atom/feed\"/></source>"
+            "</entry>"
+            "</feed>"
+        )
+        items = RSSParser().parse(atom)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].url, "https://aggregator.test/atom/1")
+        self.assertEqual(items[0].source_url, "https://origin.test/atom/feed")
+        self.assertEqual(items[0].source_title, "Origin Atom")
+
+    def test_non_dict_guid_is_handled_safely(self):
+        parser = RSSParser()
+        for guid_val, expected in (("str-guid", "str-guid"), (None, "https://example.com/1")):
+            with self.subTest(guid_val=guid_val):
+                item = parser._parse_entry({
+                    "title": "Story",
+                    "link": "https://example.com/1",
+                    "guid": guid_val,
+                })
+                self.assertIsNotNone(item)
+                self.assertEqual(item.guid, expected)
+
 
 class EvaluationTests(TempCacheMixin, unittest.TestCase):
     def test_healthy_feed(self):
@@ -235,10 +266,48 @@ class SafeguardTests(TempCacheMixin, unittest.TestCase):
 
     def test_invalid_thresholds_fall_back_to_defaults(self):
         with redirect_stdout(io.StringIO()):
-            t = q.QualityThresholds.from_dict({"min_items": "abc", "stale_after_days": -1, "max_duplicate_rate": "0.5"})
+            t = q.QualityThresholds.from_dict({
+                "min_items": "abc",
+                "stale_after_days": -1,
+                "max_duplicate_rate": "0.5",
+                "min_content_rate": True,
+                "min_stable_url_rate": float("nan"),
+            })
         self.assertEqual(t.min_items, 5)
         self.assertEqual(t.stale_after_days, 30.0)
         self.assertEqual(t.max_duplicate_rate, 0.5)
+        self.assertEqual(t.min_content_rate, 0.5)
+        self.assertEqual(t.min_stable_url_rate, 0.9)
+
+    def test_invalid_quality_config_and_overrides_fall_back_safely(self):
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(q.QualityConfig.from_dict("bad"), q.QualityConfig())
+            cfg = q.QualityConfig.from_dict({
+                "enabled": True,
+                "history_size": "abc",
+                "thresholds": "bad",
+                "feed_overrides": {
+                    "bad-ov": "not-a-dict",
+                    "journal": {
+                        "stale_after_days": float("nan"),
+                        "min_items": True,
+                        "exempt": 123,
+                    },
+                    "single-exempt": {"exempt": "content"},
+                },
+            })
+        self.assertTrue(cfg.enabled)
+        self.assertEqual(cfg.history_size, 20)
+        self.assertEqual(cfg.thresholds, q.QualityThresholds())
+        self.assertNotIn("bad-ov", cfg.feed_overrides)
+        self.assertIsNone(cfg.feed_overrides["journal"].stale_after_days)
+        self.assertIsNone(cfg.feed_overrides["journal"].min_items)
+        self.assertEqual(cfg.feed_overrides["journal"].exempt, ())
+        self.assertEqual(cfg.feed_overrides["single-exempt"].exempt, ("content",))
+        # Malformed quality config must not break RSSFetcher initialization.
+        with redirect_stdout(io.StringIO()):
+            fetcher = RSSFetcher(feeds=[], quality_config={"history_size": "bad", "feed_overrides": {"f": {"min_items": "x"}}})
+        self.assertFalse(fetcher.quality.enabled)
 
 
 class DeterminismAndCacheTests(TempCacheMixin, unittest.TestCase):
@@ -275,6 +344,14 @@ class DeterminismAndCacheTests(TempCacheMixin, unittest.TestCase):
             fh.write("{not json")
         report = self.evaluator().evaluate(self.observations(), AS_OF)
         self.assertFalse(report["cache_hit"])
+
+    def test_malformed_cache_history_recovers_cleanly(self):
+        os.makedirs(self.cache_dir)
+        with open(os.path.join(self.cache_dir, "latest.json"), "w") as fh:
+            json.dump({"version": q.REPORT_VERSION, "report": None, "history": {"a": "corrupt"}}, fh)
+        report = self.evaluator().evaluate(self.observations(), AS_OF)
+        self.assertFalse(report["cache_hit"])
+        self.assertEqual(report["summary"], {"ok": 2})
 
     def test_cli_prints_cached_report(self):
         self.evaluator().evaluate(self.observations(), AS_OF)
@@ -366,6 +443,16 @@ class EditorialClassificationTests(TempCacheMixin, unittest.TestCase):
         client = MagicMock()
         client.decide.return_value = decision(priority=1.0)
         self.assertEqual(q.classify_feed(client, self.report["feeds"][0], [], fake_questions)["review_priority"], "medium")
+
+    def test_bool_or_nan_confidence_rejected(self):
+        for bad_conf in (True, float("nan"), float("inf")):
+            client = MagicMock()
+            client.decide.return_value = decision(feed_type="primary", ft_conf=bad_conf, priority=1, rp_conf=bad_conf)
+            ed = q.classify_feed(client, self.report["feeds"][0], [], fake_questions)
+            self.assertEqual(ed["feed_type"], "unknown")
+            self.assertIsNone(ed["feed_type_confidence"])
+            self.assertIsNone(ed["review_priority"])
+            self.assertIsNone(ed["review_priority_confidence"])
 
 
 try:
@@ -488,6 +575,17 @@ class FetcherIntegrationTests(TempCacheMixin, unittest.TestCase):
         self.assertFalse(RSSFetcher.from_config({"feeds": []}).quality.enabled)
         self.assertEqual(_load_rss_config({"rss": {"quality": block}})["QUALITY"], block)
         self.assertEqual(_load_rss_config({"rss": {}})["QUALITY"], {})
+
+    def test_shipped_configs_define_identical_disabled_quality_defaults(self):
+        import yaml
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        cfg = yaml.safe_load((root / "config" / "config.yaml").read_text(encoding="utf-8"))
+        cfg_en = yaml.safe_load((root / "config" / "config.en.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(cfg["rss"]["quality"], cfg_en["rss"]["quality"])
+        self.assertFalse(cfg["rss"]["quality"]["enabled"])
+        self.assertFalse(cfg["rss"]["quality"]["editorial_classification"]["enabled"])
 
 
 if __name__ == "__main__":

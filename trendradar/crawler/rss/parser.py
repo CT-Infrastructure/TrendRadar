@@ -272,7 +272,13 @@ class RSSParser:
         published_at = self._parse_date(entry)
         summary = self._parse_summary(entry)
         author = self._parse_author(entry)
-        guid = entry.get("id") or entry.get("guid", {}).get("value") or url
+        raw_guid = entry.get("guid")
+        guid_value = (
+            raw_guid.get("value")
+            if isinstance(raw_guid, dict)
+            else (raw_guid if isinstance(raw_guid, str) else None)
+        )
+        guid = entry.get("id") or guid_value or url
         source_url, source_title = self._parse_source(entry)
 
         return ParsedRSSItem(
@@ -294,7 +300,12 @@ class RSSParser:
         if isinstance(source, dict):
             source_title = self._clean_text(source.get("title", "")) or None
             if not source_url:
-                source_url = source.get("href") or source.get("url") or None
+                source_url = source.get("href") or source.get("url") or source.get("link") or None
+                if not source_url:
+                    for link in source.get("links") or ():
+                        if isinstance(link, dict) and link.get("href"):
+                            source_url = link["href"]
+                            break
         return source_url, source_title
 
     def _clean_text(self, text: str) -> str:
