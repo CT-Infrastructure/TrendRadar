@@ -209,6 +209,8 @@ def _load_rss_config(config_data: Dict) -> Dict:
             "ENABLED": freshness_filter.get("enabled", True),  # 默认启用
             "MAX_AGE_DAYS": max_age_days,
         },
+        # 源质量诊断（默认关闭），原样传给 RSSFetcher
+        "QUALITY": rss.get("quality", {}) or {},
     }
 
 
