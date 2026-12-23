@@ -25,10 +25,14 @@ class AIFilterPipeline:
         config: Dict[str, Any],
         storage_manager: Any,
         get_time_func: Callable,
+        jev_client: Any = None,
+        jev_shadow_recorder: Any = None,
     ):
         self.config = config
         self.storage = storage_manager
         self.get_time = get_time_func
+        self._jev_client = jev_client
+        self._jev_shadow_recorder = jev_shadow_recorder
 
         self._ai_config = config.get("AI", {})
         self._filter_config = config.get("AI_FILTER", {})
@@ -151,6 +155,12 @@ class AIFilterPipeline:
             effective_interests_file, current_hash,
         )
 
+        # 6b. Jev 影子分类：只记录，不影响任何结果或状态
+        self._run_jev_shadow(
+            pending_news, pending_rss, active_tags, interests_content,
+            effective_interests_file, current_hash,
+        )
+
         # 7. 结束批量模式
         self.storage.end_batch()
 
@@ -170,6 +180,49 @@ class AIFilterPipeline:
                 print(f"[AI Filter][DEBUG]   {key}: {count} items")
 
         return self._build_filter_result(all_results, active_tags, total_pending)
+
+    def jev_shadow_enabled(self) -> bool:
+        """Opt-in: ai_filter.jev_shadow plus an active jev configuration."""
+        if self._jev_client is None or self._filter_config.get("JEV_SHADOW") is not True:
+            return False
+        try:
+            from trendradar.core.jev_config import JevSettings
+            return JevSettings.from_mapping(self.config.get("JEV")).active
+        except Exception:
+            return False
+
+    def _run_jev_shadow(self, pending_news, pending_rss, active_tags, interests_content,
+                        effective_interests_file, current_hash) -> None:
+        """Observe Jev decisions for this run's pending headlines. Never raises and never writes AI-filter state."""
+        if not self.jev_shadow_enabled() or not (pending_news or pending_rss):
+            return
+        try:
+            from trendradar.ai.jev_shadow import JevShadowClassifier, ShadowContext, summarize
+            from trendradar.core.jev_config import JevSettings
+
+            settings = JevSettings.from_mapping(self.config.get("JEV"))
+            recorder = self._jev_shadow_recorder
+            if recorder is None:
+                from trendradar.ai.jev_shadow import InMemoryShadowRecorder
+                recorder = self._jev_shadow_recorder = InMemoryShadowRecorder()
+            classifier = JevShadowClassifier(
+                self._jev_client, recorder, max_workers=settings.max_concurrency,
+                include_importance=self._filter_config.get("JEV_SHADOW_IMPORTANCE", True) is not False,
+            )
+            context = ShadowContext(
+                date=self.get_time().strftime("%Y-%m-%d"), interests_file=effective_interests_file,
+                interests_hash=current_hash, model=settings.model,
+            )
+            tags = [dict(t) for t in active_tags]
+            observations = []
+            for source_type, items in (("hotlist", pending_news), ("rss", pending_rss)):
+                observations += classifier.classify(
+                    items, source_type=source_type, active_tags=tags,
+                    interests_content=interests_content, context=context,
+                )
+            print(summarize(observations))
+        except Exception as exc:
+            print(f"[Jev Shadow] Skipped after an internal error: {type(exc).__name__}")
 
     def _handle_tag_update(
         self,
