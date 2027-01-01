@@ -67,6 +67,78 @@ const switches = new Map<string, { on: Copy; off: Copy }>(Object.entries({
     on: ['推送 RSS 文章时会按文章年龄筛选，采集到的旧文章仍会入库。', 'RSS delivery filters articles by age. Older articles are still collected and stored.'],
     off: ['推送 RSS 文章时会跳过文章年龄检查。', 'RSS delivery skips the article age check.'],
   },
+  'rss.quality.enabled': {
+    on: ['采集后记录各订阅源的健康状况，保留原文章及排序。', 'Records feed health after collection while preserving articles and their order.'],
+    off: ['停止更新 RSS 健康报告，订阅源仍按原设置采集。', 'Stops updating feed health reports. RSS collection continues as configured.'],
+  },
+  'rss.quality.editorial_classification.enabled': {
+    on: ['启用 RSS 诊断和 Jev 后，向 Jev 查询订阅源类型及复核优先级。', 'With RSS diagnostics and Jev active, asks Jev to suggest a feed type and review priority.'],
+    off: ['RSS 健康报告仅使用本地统计数据。', 'Uses only local measurements in feed health reports.'],
+  },
+  'jev.enabled': {
+    on: ['允许已启用的功能调用 Jev。还需选择运行模式、安装 SDK 并在服务端设置 TYPESAFE_API_KEY。', 'Allows enabled features to call Jev. Select a mode, install the SDK and set TYPESAFE_API_KEY on the server.'],
+    off: ['停止 Jev 请求，保留已存记录并恢复原有筛选流程。', 'Stops Jev requests, preserves stored decisions and restores the existing classifier.'],
+  },
+  'jev.screen_sources': {
+    on: ['使用 Jev 共享请求额度评估来源文本的指令风险。', 'Uses the shared Jev request budget to assess instruction risk in source text.'],
+    off: ['停用 Jev 来源风险评估，继续执行本地筛查。', 'Skips Jev source assessment while keeping local screening active.'],
+  },
+  'ai_filter.jev_shadow': {
+    on: ['启用 Jev 后，并行记录标题分类结果用于比较，原分类器仍决定筛选结果。', 'When Jev is active, records its headline predictions for comparison. The existing classifier still decides which stories match.'],
+    off: ['停止额外的 Jev 影子分类，混合筛选仍按其独立配置运行。', 'Stops separate shadow classification. Hybrid filtering follows its own settings.'],
+  },
+  'ai_filter.jev_shadow_importance': {
+    on: ['影子分类时，在同一请求中一并评估新闻价值。', 'Includes a newsworthiness score in the same shadow classification request.'],
+    off: ['影子分类时跳过新闻价值评分。', 'Omits newsworthiness scores from shadow classification.'],
+  },
+  'ai_filter.jev_hybrid.rollback': {
+    on: ['立即恢复原有 AI 分类器，无需修改灰度比例或阈值。', 'Restores the existing AI classifier while preserving the rollout percentage and thresholds.'],
+    off: ['允许混合筛选按运行模式、发布范围和置信度阈值生效。', 'Lets hybrid filtering follow its configured mode, rollout and confidence thresholds.'],
+  },
+  'significance.enabled': {
+    on: ['使用 Jev 记录新闻重要性和多来源佐证情况，保留原始排名。', 'Records Jev significance scores and source corroboration while preserving original ranks.'],
+    off: ['停止生成新的新闻重要性评分。', 'Stops producing new significance scores.'],
+  },
+  'notification_policy.enabled': {
+    on: ['在 Jev 混合模式下，根据重要性和投递规则决定哪些新闻进入摘要或紧急提醒。', 'In Jev hybrid mode, uses significance scores and delivery rules to select stories for digests and urgent alerts.'],
+    off: ['恢复原有摘要推送流程，停止单独发送紧急提醒。', 'Restores regular digest delivery and stops separate urgent alerts.'],
+  },
+  'notification_policy.require_human_approval': {
+    on: ['紧急提醒必须先通过人工审批。', 'Requires human approval before sending any urgent alert.'],
+    off: ['取消统一人工审批要求。仍会执行佐证检查和单条复核规则。', 'Removes the blanket approval requirement. Corroboration and individual review checks still apply.'],
+  },
+  'notification_policy.urgent_respects_quiet_hours': {
+    on: ['静默时段暂停紧急提醒。', 'Suppresses urgent alerts during quiet hours.'],
+    off: ['允许符合其他条件的紧急提醒在静默时段发出。', 'Allows eligible urgent alerts during quiet hours.'],
+  },
+  'notification_policy.digest_excludes_no_push': {
+    on: ['推送摘要中移除标记为 no_push 的新闻，仍保留在网页报告和数据库中。', 'Omits no_push stories from sent digests while retaining them in HTML reports and storage.'],
+    off: ['允许标记为 no_push 的新闻出现在推送摘要中。', 'Allows no_push stories to appear in sent digests.'],
+  },
+  'editorial_evidence.enabled': {
+    on: ['发布前将 AI 摘要与采集到的来源文本比对，标注或暂缓发布缺少依据的陈述。', 'Checks AI summaries against retrieved sources before publication and labels or withholds unsupported claims.'],
+    off: ['跳过发布前的来源比对，保留原始 AI 摘要。', 'Publishes the original AI summary without the editorial evidence check.'],
+  },
+  'editorial_evidence.jev_advisory': {
+    on: ['启用证据检查和 Jev 后，额外请求来源质量提示供复核。', 'With evidence checks and Jev active, requests additional source quality flags for review.'],
+    off: ['跳过 Jev 来源质量提示，保留本地证据检查设置。', 'Skips Jev source quality flags and preserves local evidence settings.'],
+  },
+  'ai_routing.enabled': {
+    on: ['仅允许在预算内调用已批准的模型。模型、价格或额度缺失时会跳过相应请求。', 'Restricts AI calls to approved models within budget. Missing model, price or limit settings can block requests.'],
+    off: ['恢复使用共享 AI 模型配置，停用路由预算限制。', 'Restores the shared AI model settings and disables routing budgets.'],
+  },
+  'ai_routing.use_jev': {
+    on: ['向 Jev 请求分析路径建议，仅在混合模式下采纳符合规则的建议。', 'Asks Jev to suggest an analysis route. Eligible suggestions apply only in hybrid mode.'],
+    off: ['分析直接使用预设的备用路径。', 'Uses the configured fallback route for analysis.'],
+  },
+  'ai_routing.deep_requires_high_significance': {
+    on: ['只有高重要性新闻可进入深度分析，否则按标准路径处理。', 'Reserves deep analysis for high-significance stories. Other deep suggestions use the standard route.'],
+    off: ['允许其他新闻在预算内使用深度分析路径。', 'Allows other stories to use the deep route within budget.'],
+  },
+  'ai_routing.allow_jev_skip': {
+    on: ['即使有可分析内容，也允许 Jev 建议跳过模型调用。', 'Allows Jev to skip the analysis call even when stories are available.'],
+    off: ['存在可分析内容时，将 Jev 的跳过建议改为轻量分析。', 'Uses lightweight analysis when Jev suggests skipping available content.'],
+  },
   'notification.enabled': {
     on: ['符合推送条件的报告会发送到已配置的通知渠道。', 'Reports that meet the delivery conditions are sent to your configured channels.'],
     off: ['所有通知渠道暂停发送报告。', 'Report delivery is paused for all notification channels.'],
@@ -106,6 +178,63 @@ const fieldPurposes = new Map<string, Copy>(Object.entries({
   'schedule.preset': ['定时调度开启后，每次运行采用这套时间线中定义的日计划。', 'When scheduling is enabled, each run follows the day plans in this timeline preset.'],
   'platforms.api_url': ['热榜采集将请求此自定义 API 地址，留空则使用默认公共接口。', 'Hotlist collection fetches data from this custom endpoint (blank uses the default API).'],
   'rss.freshness_filter.max_age_days': ['全局限制只推送最近 N 天内发布的 RSS 文章（0 表示不限天数）。', 'Limits RSS delivery to articles published within N days (0 = unlimited).'],
+  'rss.quality.cache_dir': ['指定存放订阅源诊断历史和最新健康报告的目录。', 'Sets the directory for feed history and the latest health report.'],
+  'rss.quality.history_size': ['指定各订阅源计算成功率时保留的最近抓取次数。', 'Sets how many recent fetch outcomes each feed keeps for its success rate.'],
+  'rss.quality.thresholds.min_items': ['样本条数低于此值时，跳过文章质量比例检查。', 'Skips article rate checks on feeds with fewer entries than this sample size.'],
+  'rss.quality.thresholds.stale_after_days': ['最新一篇有日期的文章超过此天数时，提示订阅源可能已停更。', 'Flags a feed when its newest dated article exceeds this age in days.'],
+  'rss.quality.thresholds.max_duplicate_rate': ['重复文章占比高于此值时发出提示。', 'Flags feeds whose share of duplicate articles exceeds this limit.'],
+  'rss.quality.thresholds.max_malformed_rate': ['格式异常的条目占比高于此值时发出提示。', 'Flags feeds whose share of malformed entries exceeds this limit.'],
+  'rss.quality.thresholds.min_content_rate': ['含正文或摘要的条目占比低于此值时发出提示。', 'Flags feeds when too few entries include content or a summary.'],
+  'rss.quality.thresholds.min_stable_url_rate': ['历史条目中网址保持不变的比例低于此值时发出提示。', 'Flags feeds when the share of previously seen entries with stable URLs falls below this limit.'],
+  'rss.quality.thresholds.min_fetch_success_rate': ['订阅源近期抓取成功率低于此值时发出提示。', 'Flags feeds whose recent fetch success rate falls below this limit.'],
+  'rss.quality.thresholds.min_fetch_history': ['累计到此次数后，才检查抓取成功率。', 'Starts checking fetch success rates after this many attempts.'],
+  'rss.quality.feed_overrides': ['为特定订阅源单独设置诊断阈值和豁免项目。', 'Sets diagnostic thresholds and exemptions for individual feeds.'],
+  'jev.mode': ['off 停止请求，shadow 仅记录判断，hybrid 允许已启用的功能按规则采纳判断。', 'Off stops Jev calls. Shadow records observations. Hybrid lets enabled features apply eligible decisions.'],
+  'jev.model': ['指定用于 Jev 判断的模型。更换模型后重新计算缓存结果。', 'Selects the Jev decision model. Changing models invalidates cached decisions.'],
+  'jev.timeout_seconds': ['限制单次 Jev 判断的总等待秒数，包括重试。', 'Limits the total seconds for one Jev decision, including retries.'],
+  'jev.max_concurrency': ['限制可同时进行的 Jev 请求数。', 'Limits the number of simultaneous Jev requests.'],
+  'jev.request_budget': ['限制每次运行的 Jev 请求总数，所有功能和重试共享此额度。', 'Caps Jev attempts per run across all enabled features, including retries.'],
+  'jev.max_retries': ['限制一次 Jev 判断遇到暂时性错误时的重试次数。', 'Limits retries for transient errors on one Jev decision.'],
+  'jev.circuit_failures': ['连续失败达到此次数后，暂停 Jev 请求。', 'Pauses Jev requests after this many consecutive failures.'],
+  'jev.circuit_cooldown_seconds': ['指定暂停 Jev 请求后，等待多少秒再尝试恢复服务。', 'Sets the delay in seconds before probing Jev after repeated failures.'],
+  'jev.failure_policy': ['决定混合模式下 Jev 失败时回退到原流程还是标记为弃权。', 'Selects fallback or abstention when a Jev decision fails in hybrid mode.'],
+  'ai_filter.jev_hybrid.rollout': ['选择关闭、仅观察、灰度或全面启用。应用匹配结果还需混合模式和两项接受阈值。', 'Selects off, shadow, canary or active filtering. Applying matches requires hybrid mode and both acceptance thresholds.'],
+  'ai_filter.jev_hybrid.canary_percent': ['指定灰度阶段允许使用 Jev 判断的标题百分比。', 'Sets the percentage of headlines eligible for Jev decisions during a canary rollout.'],
+  'ai_filter.jev_hybrid.relevance_threshold': ['接受主题匹配所需的最低相关概率。留空时继续使用原分类器。', 'Sets the minimum relevance probability to accept a topic match. Leave unset to keep the existing classifier.'],
+  'ai_filter.jev_hybrid.tag_confidence_threshold': ['接受标签匹配所需的最低置信度。留空时继续使用原分类器。', 'Sets the minimum tag confidence to accept a match. Leave unset to keep the existing classifier.'],
+  'ai_filter.jev_hybrid.rejection_threshold': ['接受无匹配判断的最高相关概率。留空时由原分类器复查。', 'Sets the highest relevance probability for accepting a no-match decision. Leave unset to recheck every rejection.'],
+  'significance.mode': ['目前仅支持 observe，按原有顺序记录新闻重要性。', 'Only observe is supported. Scores are recorded in the original report order.'],
+  'significance.max_items': ['限制每次运行评估重要性的新闻条数。', 'Caps the number of stories assessed for significance per run.'],
+  'significance.min_corroborating_sources': ['重大新闻达到此独立来源数后才标记为已获佐证。', 'Sets how many distinct sources must report a major story to mark it corroborated.'],
+  'significance.review_threshold': ['达到此概率时标记为需要复核。留空则跳过此问题。', 'Flags stories for review at or above this probability. Leave unset to skip the review question.'],
+  'significance.ttl_seconds': ['指定成功的重要性评分可复用的秒数，0 表示每次重新评估。', 'Sets how long a successful score can be reused in seconds. Zero forces a fresh assessment.'],
+  'notification_policy.routine_route': ['决定普通新闻进入摘要还是标记为 no_push。', 'Routes routine stories to the digest or marks them no_push.'],
+  'notification_policy.urgent_min_level': ['指定进入紧急提醒候选列表的最低重要性等级。', 'Sets the minimum significance level for urgent alert candidates.'],
+  'notification_policy.max_age_minutes': ['只考虑在最近指定分钟数内出现过的紧急新闻。', 'Limits urgent alerts to stories seen within this many minutes.'],
+  'notification_policy.min_corroborating_sources': ['指定紧急提醒需要的不同来源数量，至少两个来源。', 'Sets how many distinct sources must corroborate an urgent alert, with a minimum of two.'],
+  'notification_policy.max_urgent_per_run': ['限制每次运行发送的紧急提醒条数。', 'Caps urgent alerts in a single run.'],
+  'notification_policy.urgent_channels': ['从已配置的非邮件渠道中选择紧急提醒渠道。留空使用全部可用渠道。', 'Selects urgent alert channels from configured non-email destinations. An empty list uses all eligible channels.'],
+  'notification_policy.max_delivery_attempts': ['限制每个渠道发送一次紧急提醒的尝试总次数，包括首次发送。', 'Caps delivery attempts per channel for each urgent alert, including the initial send.'],
+  'notification_policy.dedup_ttl_hours': ['限制相同新闻重复提醒的时长（小时），0 表示不跨次去重。', 'Suppresses repeat alerts for unchanged stories for this many hours. Zero disables cross-run deduplication.'],
+  'notification_policy.dedup_state_file': ['指定保存紧急提醒历史的文件，供后续运行去重。', 'Sets the file used to remember urgent alerts and prevent repeats across runs.'],
+  'editorial_evidence.min_support': ['指定单个来源需覆盖的陈述用词比例，过低时需复核。', 'Sets the minimum share of a claim’s terms that one source must support.'],
+  'editorial_evidence.corroboration': ['指定高影响陈述需要多少个不同来源佐证。', 'Sets how many distinct sources must support a high-impact claim.'],
+  'ai_routing.allowed_models': ['列出路由可用的主模型和备用模型，留空会阻止所有路由调用。', 'Lists approved primary and fallback models. An empty list blocks all routed calls.'],
+  'ai_routing.fallback_route': ['指定 Jev 不可用、建议无效或预算不足时尝试的备用路径。', 'Selects the fallback route for unavailable Jev, invalid suggestions or budget limits.'],
+  'ai_routing.filter_route': ['指定 AI 筛选和智能搜索词改写使用的固定路径。', 'Selects the fixed route for AI filtering and smart search query rewriting.'],
+  'ai_routing.translation_route': ['指定 AI 翻译使用的固定路径。', 'Selects the fixed route for AI translation.'],
+  'ai_routing.chars_per_token': ['按每个 Token 的字符数估算输入用量，数值越小，预算检查越保守。', 'Estimates input tokens from characters per token. Lower values reserve more budget.'],
+  'ai_routing.prices': ['按模型配置每百万输入和输出 Token 的美元价格，用于计算预算。', 'Sets input and output prices in USD per million tokens for each routed model.'],
+  'ai_routing.per_run.max_calls': ['限制每次运行的路由调用次数，0 表示禁止调用。', 'Caps routed calls per run. Zero blocks calls.'],
+  'ai_routing.per_run.max_tokens': ['限制每次运行的路由输入和输出 Token 总量，0 表示禁止调用。', 'Caps total input and output tokens per run. Zero blocks calls.'],
+  'ai_routing.per_run.max_cost_usd': ['限制每次运行的路由费用（美元），0 表示禁止调用。', 'Caps routed spending in USD per run. Zero blocks calls.'],
+  'ai_routing.per_run.max_latency_seconds': ['限制每次运行用于路由调用的总秒数，0 表示禁止调用。', 'Caps total time in seconds for routed calls per run. Zero blocks calls.'],
+  'ai_routing.per_period.max_calls': ['限制整个预算周期内的路由调用次数，0 表示禁止调用。', 'Caps routed calls across the budget period. Zero blocks calls.'],
+  'ai_routing.per_period.max_tokens': ['限制整个预算周期内的路由输入和输出 Token 总量，0 表示禁止调用。', 'Caps input and output tokens across the budget period. Zero blocks calls.'],
+  'ai_routing.per_period.max_cost_usd': ['限制整个预算周期内的路由费用（美元），0 表示禁止调用。', 'Caps routed spending in USD across the budget period. Zero blocks calls.'],
+  'ai_routing.period_scope': ['决定按天还是按当天的调度时段累计预算用量。', 'Tracks budget usage by day or by scheduled time window within each day.'],
+  'ai_routing.ledger_file': ['指定跨次运行累计预算用量的文件。', 'Sets the file that tracks budget usage across runs.'],
+  'ai_routing.audit_file': ['指定保存模型选择、费用和回退原因的审计日志。', 'Sets the audit log for model choices, costs and fallback reasons.'],
   'web_search.provider': ['指定默认使用的联网搜索引擎服务商。', 'Selects the default web search engine provider.'],
   'web_search.queries_file': ['指定联网搜索读取的主题任务文件，留空使用默认的 config/search_queries.txt。', 'Selects the search query file (blank uses config/search_queries.txt).'],
   'web_search.query_mode': ['直接模式使用原搜索词，智能模式可以先让 AI 提炼较长的查询。', 'Direct mode uses the original query. Smart mode can use AI to shorten long queries before searching.'],
@@ -197,6 +326,40 @@ const fieldPurposes = new Map<string, Copy>(Object.entries({
   'advanced.batch_send_interval': ['长消息拆分为多批发送时，批次之间的等待秒数，防止触发群机器人限流。', 'Pause in seconds between split notification batches.'],
   'advanced.feishu_message_separator': ['飞书推送使用这段文字分隔消息中的内容板块。', 'Feishu messages use this text to separate content sections.'],
 } satisfies Record<string, Copy>))
+
+const routePurposes = new Map<string, Copy>(Object.entries({
+  model: ['指定该路径首选的已批准模型。', 'Selects the primary approved model for this route.'],
+  fallback_models: ['首选模型调用失败时，按列表顺序尝试已批准的备用模型。', 'Lists approved backup models in the order tried when the primary model fails.'],
+  max_news: ['限制该路径单次分析的新闻总条数。', 'Caps the number of stories analyzed in one request on this route.'],
+  max_output_tokens: ['限制该路径单次回复可生成的 Token 数。', 'Limits the output tokens generated per response on this route.'],
+  timeout_seconds: ['设置该路径单次请求的超时秒数。', 'Sets the timeout in seconds for requests on this route.'],
+  num_retries: ['限制该路径请求失败后可重试的次数。', 'Limits retries after a request fails on this route.'],
+} satisfies Record<string, Copy>))
+
+function configFieldPurpose(path: YamlPath, key: string): Copy | undefined {
+  if (path[0] === 'ai_routing' && path[1] === 'routes' && ['lightweight', 'standard', 'deep', 'review_required'].includes(String(path[2]))) {
+    if (path.length === 4 || (path[3] === 'fallback_models' && path.length === 5 && typeof path[4] === 'number')) {
+      return routePurposes.get(String(path[3]))
+    }
+  }
+  if (path[0] === 'ai_routing' && path[1] === 'prices' && path.length === 4) {
+    if (path[3] === 'input_per_million_usd') return ['估算该模型每百万输入 Token 的美元费用。', 'Sets the estimated cost in USD per million input tokens for this model.']
+    if (path[3] === 'output_per_million_usd') return ['估算该模型每百万输出 Token 的美元费用。', 'Sets the estimated cost in USD per million output tokens for this model.']
+  }
+  if (path[0] === 'rss' && path[1] === 'quality' && path[2] === 'feed_overrides') {
+    if (path[4] === 'exempt' && (path.length === 5 || (path.length === 6 && typeof path[5] === 'number'))) {
+      return ['跳过为该订阅源豁免的健康检查。', 'Skips the selected health checks for this feed.']
+    }
+    if (path.length === 5 && (path[4] === 'stale_after_days' || path[4] === 'min_items')) {
+      return fieldPurposes.get(`rss.quality.thresholds.${path[4]}`)
+    }
+  }
+  if (path.length === 3 && typeof path[2] === 'number') {
+    if (path[0] === 'ai_routing' && path[1] === 'allowed_models') return fieldPurposes.get('ai_routing.allowed_models')
+    if (path[0] === 'notification_policy' && path[1] === 'urgent_channels') return fieldPurposes.get('notification_policy.urgent_channels')
+  }
+  return fieldPurposes.get(key)
+}
 
 const FIELD_TITLES = new Map<string, Copy>(Object.entries({
   'app.timezone': ['运行时区', 'Runtime Timezone'],
@@ -540,7 +703,7 @@ export function explainFieldChange(file: ConfigFileKey, change: FieldChange, bas
   const source = file === 'config.yaml' ? sourceListPurpose(path, kind) : undefined
   if (source && (kind !== 'removed' || path.length <= 3)) return pick(source)
   const field = templateField(baseTree, change.originalPath)
-  let purpose = file === 'timeline.yaml' ? timelinePurpose(path, after) : fieldPurposes.get(key)
+  let purpose = file === 'timeline.yaml' ? timelinePurpose(path, after) : configFieldPurpose(path, key)
   if (file === 'config.yaml') {
     if (path[0] === 'display' && path[1] === 'standalone' && (path[2] === 'platforms' || path[2] === 'rss_feeds')) {
       purpose = ['独立展示区会从这份名单选择热榜或订阅源，绕过关键词过滤单独展示。', 'The standalone section uses this list to select hotlists or RSS feeds to display unfiltered.']
@@ -925,7 +1088,7 @@ export function describeYamlFieldHint(
     if (toggle) return pick(value === false ? toggle.off : toggle.on)
     const staticHint = STATIC_CONFIG_HINTS.get(key)
     if (staticHint) return pick(staticHint)
-    const direct = fieldPurposes.get(key)
+    const direct = configFieldPurpose(path, key)
     if (direct) return pick(direct)
     const title = FIELD_TITLES.get(key)
     if (title) return pick(title)

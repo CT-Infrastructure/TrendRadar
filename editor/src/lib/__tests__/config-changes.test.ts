@@ -4,7 +4,7 @@ import test from 'node:test'
 import { parseDocument } from 'yaml'
 import { compareTemplate, differsFromTemplate, restoreFieldChange, restoreTextChange } from '../config-changes.ts'
 import { parseYamlSafe } from '../yaml-doc.ts'
-import { explainFieldChange } from '../yaml-change-impact.ts'
+import { describeYamlFieldHint, explainFieldChange } from '../yaml-change-impact.ts'
 import { formatFieldPath, getYamlFieldTree, type YamlField } from '../yaml-fields.ts'
 
 test('text comparison and single-change restoration support CR-only imports', () => {
@@ -162,6 +162,21 @@ test('all scalar settings in the bundled main and timeline templates have docume
       check(tree)
     }
   }
+})
+
+test('Jev and feed changes explain rollback, model costs and per-feed exceptions in both languages', () => {
+  const config = (rollback: boolean) => `ai_filter: {jev_hybrid: {rollback: ${rollback}}}\n`
+  const on = compareTemplate('config.yaml', config(false), config(true), 'en')
+  const off = compareTemplate('config.yaml', config(true), config(false), 'zh')
+  assert.equal(on.type, 'yaml')
+  assert.equal(off.type, 'yaml')
+  assert.match(on.items[0].effect, /Restores the existing AI classifier/)
+  assert.match(off.items[0].effect, /混合筛选/)
+  const hint = (path: (string | number)[], lang: 'en' | 'zh') => describeYamlFieldHint('config.yaml', path, null, '', lang)
+  assert.match(hint(['ai_routing', 'prices', 'vendor/model', 'output_per_million_usd'], 'en'), /million output tokens/)
+  assert.match(hint(['ai_routing', 'routes', 'standard', 'fallback_models', 0], 'zh'), /备用模型/)
+  assert.match(hint(['rss', 'quality', 'feed_overrides', 'journal', 'exempt', 0], 'en'), /health checks/)
+  assert.equal(hint(['ai_routing', 'routes', 'unknown', 'max_news'], 'en'), '')
 })
 
 test('pure array reordering reports a single reorder change and restores without duplicating items', () => {

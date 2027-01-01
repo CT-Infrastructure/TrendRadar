@@ -14,7 +14,7 @@ import yaml
 from dotenv import load_dotenv
 
 from .config import parse_multi_account_config, validate_paired_configs
-from .jev_config import JevSettings
+from .jev_config import HybridSettings, JevSettings
 from trendradar.utils.time import DEFAULT_TIMEZONE
 
 
@@ -453,6 +453,8 @@ def _load_ai_filter_config(config_data: Dict) -> Dict:
         # Observe-only Jev classification; also requires jev.enabled and jev.mode shadow/hybrid.
         "JEV_SHADOW": ai_filter.get("jev_shadow", False) is True,
         "JEV_SHADOW_IMPORTANCE": ai_filter.get("jev_shadow_importance", True) is not False,
+        # Confidence-aware hybrid filtering. Inert unless measured thresholds, rollout and jev.mode hybrid are set.
+        "JEV_HYBRID": asdict(HybridSettings.from_mapping(ai_filter.get("jev_hybrid"))),
     }
 
 
