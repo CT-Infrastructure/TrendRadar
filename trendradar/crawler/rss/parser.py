@@ -7,6 +7,7 @@ RSS 解析器
 
 import re
 import html
+import io
 import json
 from dataclasses import dataclass
 from datetime import datetime
@@ -70,11 +71,14 @@ class RSSParser:
         if self._is_json_feed(content):
             return self._parse_json_feed(content, feed_url)
 
-        # 使用 feedparser 解析 RSS/Atom
-        feed = feedparser.parse(content)
+        # Only supply a stream. A string argument can be treated as a filename or a URL.
+        feed = feedparser.parse(
+            io.BytesIO(content.encode("utf-8")),
+            response_headers={"content-type": "application/xml; charset=utf-8"},
+        )
 
         if feed.bozo and not feed.entries:
-            raise ValueError(f"RSS parsing failed ({feed_url}): {feed.bozo_exception}")
+            raise ValueError("RSS parsing failed")
 
         items = []
         for entry in feed.entries:
@@ -122,10 +126,12 @@ class RSSParser:
         """
         try:
             data = json.loads(content)
-        except json.JSONDecodeError as e:
-            raise ValueError(f"JSON Feed parsing failed ({feed_url}): {e}")
+        except json.JSONDecodeError:
+            raise ValueError("JSON Feed parsing failed") from None
 
         items_data = data.get("items", [])
+        if not isinstance(items_data, list):
+            raise ValueError("Invalid JSON Feed items")
         if not items_data:
             self.last_stats = {"format": "json", "raw_entries": 0, "parsed_entries": 0, "bozo": False}
             return []
@@ -146,6 +152,12 @@ class RSSParser:
 
     def _parse_json_feed_item(self, item_data: Dict[str, Any]) -> Optional[ParsedRSSItem]:
         """解析单个 JSON Feed 条目"""
+        if not isinstance(item_data, dict):
+            return None
+        for key in ("title", "url", "external_url", "content_text", "content_html", "summary",
+                    "date_published", "date_modified", "id"):
+            if item_data.get(key) is not None and not isinstance(item_data[key], str):
+                return None
         url = item_data.get("url", "") or item_data.get("external_url", "")
 
         title = item_data.get("title", "")
@@ -181,8 +193,8 @@ class RSSParser:
         # 作者
         author = None
         authors = item_data.get("authors", [])
-        if authors:
-            names = [a.get("name", "") for a in authors if isinstance(a, dict) and a.get("name")]
+        if isinstance(authors, list):
+            names = [a["name"] for a in authors if isinstance(a, dict) and isinstance(a.get("name"), str)]
             if names:
                 author = ", ".join(names)
 
@@ -230,14 +242,13 @@ class RSSParser:
         Returns:
             解析后的条目列表
         """
-        import requests
+        from trendradar.crawler.public_http import FEED_LIMIT, FEED_TYPES, PublicNewsReader, environment_proxy
 
-        response = requests.get(url, timeout=timeout, headers={
-            "User-Agent": "TrendRadar/2.0 RSS Reader"
-        })
-        response.raise_for_status()
-
-        return self.parse(response.text, url)
+        response = PublicNewsReader(proxy=environment_proxy(url)).fetch(
+            url, media_types=FEED_TYPES, limit=FEED_LIMIT, timeout=timeout,
+            headers={"User-Agent": "TrendRadar/2.0 RSS Reader"},
+        )
+        return self.parse(response.text(), url)
 
     def _parse_entry(self, entry: Any) -> Optional[ParsedRSSItem]:
         """解析单个条目"""

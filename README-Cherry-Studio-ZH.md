@@ -1,3 +1,5 @@
+> [← 返回主文档](README-ZH.md) · [MCP 工具使用问答](README-MCP-FAQ-ZH.md) · [官网 MCP 指南](https://trendradar.sandev.cc/zh/docs/mcp/)
+
 # TrendRadar × Cherry Studio 部署指南 🍒
 
 > **适合人群**：零编程基础的用户
@@ -26,7 +28,7 @@
 
 AI 分析功能需要读取项目中的新闻数据才能工作。无论你使用 GitHub Actions 还是 Docker 部署，爬虫生成的新闻数据都保存在项目的 output 目录中。因此，在配置 MCP 服务器之前，需要先获取完整的项目代码（包含数据文件）。
 
-根据你的技术水平，可以选择以下任一方式获取：：
+根据你的技术水平，可以选择以下任一方式获取：
 
 ### 方法一：Git Clone（推荐给技术用户）
 
@@ -52,7 +54,7 @@ cd 你的项目名
 
    - 点击绿色的 "Code" 按钮
    - 选择 "Download ZIP"
-   - 或直接访问：`https://github.com/你的用户名/你的项目名/archive/refs/heads/master.zip`
+   - 或直接访问：`https://github.com/你的用户名/你的项目名/archive/refs/heads/main.zip`
 
 
 **注意事项**：
@@ -134,7 +136,7 @@ cd 你的项目名
 
 ### HTTP 模式（可选）
 
-如果需要远程访问或多客户端共享，可以使用 HTTP 模式：
+如果需要在本机多个客户端间共享服务，可以使用 HTTP 模式。以下脚本默认只监听本机。
 
 #### Windows
 
@@ -150,8 +152,7 @@ cd 你的项目名
 
 ```
 类型: streamableHttp
-URL: http://localhost:3333/mcp
+URL: http://127.0.0.1:3333/mcp
 ```
 
-
-[English](README-Cherry-Studio.md)
+如已设置 `MCP_HTTP_TOKEN`，在客户端添加请求头 `Authorization: Bearer <令牌>`。连接 VPS 时请参考[远程访问指南](mcp_doc/MCP_USER_GUIDE.md#远程访问)，使用 HTTPS 反向代理或 SSH 隧道。
