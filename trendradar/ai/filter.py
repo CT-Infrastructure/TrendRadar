@@ -388,7 +388,7 @@ class AIFilter:
         response: str,
         titles: List[Dict],
         tags: List[Dict],
-    ) -> List[Dict]:
+    ) -> Optional[List[Dict]]:
         """解析分类的 AI 响应
 
         支持两种 JSON 格式：
@@ -396,25 +396,27 @@ class AIFilter:
         - 旧格式（嵌套）: [{"id": 1, "tags": [{"tag_id": 1, "score": 0.9}]}, ...]
 
         每条新闻只保留一个最高分的 tag，杜绝同一条出现在多个标签下。
+        解析失败时返回 None，保留批次重试机会。合法空数组 [] 表示没有匹配。
         """
         json_str = self._extract_json(response)
         if not json_str:
+            reason = "empty response" if not (response and response.strip()) else "could not extract JSON"
+            print(f"[AI Filter] Could not parse classification response ({reason})")
             if self.debug:
-                print(f"[AI Filter][DEBUG] Could not extract JSON from the classification response; first 500 characters: {(response or '')[:500]}")
-            return []
+                print(f"[AI Filter][DEBUG] First 500 characters of the classification response: {(response or '')[:500]}")
+            return None
 
         try:
             data = json.loads(json_str)
         except json.JSONDecodeError as e:
+            print(f"[AI Filter] JSON parsing failed for classification response: {e}")
             if self.debug:
-                print(f"[AI Filter][DEBUG] Classification response JSON parsing failed: {e}")
                 print(f"[AI Filter][DEBUG] First 500 characters of the extracted JSON: {json_str[:500]}")
-            return []
+            return None
 
         if not isinstance(data, list):
-            if self.debug:
-                print(f"[AI Filter][DEBUG] Classification response must be an array; received: {type(data).__name__}")
-            return []
+            print(f"[AI Filter] Classification response must be an array; received: {type(data).__name__}")
+            return None
 
         # 构建 id 映射
         title_ids = {t["id"] for t in titles}

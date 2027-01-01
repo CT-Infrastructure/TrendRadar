@@ -391,12 +391,13 @@ def run_pipeline(config, client):
     analyzer._rss_total_count = analyzer._rss_source_total = analyzer._rss_source_failed = 0
     results, word_groups, filter_words, global_filters, names, rss = pipeline_inputs()
     with redirect_stdout(io.StringIO()):
-        stats, html, ai, rss_items, standalone, rss_new = analyzer._run_analysis_pipeline(
+        stats, html, ai, rss_items, standalone, rss_new, search, search_new = analyzer._run_analysis_pipeline(
             results, "daily", {}, {}, word_groups, filter_words, names, failed_ids=[],
             global_filters=global_filters, quiet=True, rss_items=rss, rss_new_items=None)
         report = analyzer.ctx.prepare_report(stats, [], {}, names, "daily")
     return json.dumps({"stats": stats, "html": html, "ai": ai, "rss": rss_items, "standalone": standalone,
-                       "rss_new": rss_new, "report": report}, sort_keys=True, ensure_ascii=False,
+                       "rss_new": rss_new, "search": search, "search_new": search_new,
+                       "report": report}, sort_keys=True, ensure_ascii=False,
                       default=str), analyzer
 
 

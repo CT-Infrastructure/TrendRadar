@@ -13,9 +13,9 @@ if [ ! -d ".venv" ]; then
     exit 1
 fi
 
-echo "[Mode] HTTP (for remote access)"
-echo "[URL] http://localhost:3333/mcp"
+echo "[Mode] HTTP (local access only)"
+echo "[URL] http://127.0.0.1:3333/mcp"
 echo "[Tip] Press Ctrl+C to stop the server"
 echo ""
 
-uv run python -m mcp_server.server --transport http --host 0.0.0.0 --port 3333
+uv run python -m mcp_server.server --transport http --port 3333
