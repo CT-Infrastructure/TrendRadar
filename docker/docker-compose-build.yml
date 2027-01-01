@@ -3,6 +3,8 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
+      args:
+        INSTALL_JEV: ${INSTALL_JEV:-false}
     container_name: trendradar
     restart: unless-stopped
 
@@ -15,6 +17,7 @@ services:
 
     environment:
       - TZ=Asia/Shanghai
+      - TYPESAFE_API_KEY
       # Web server
       - WEBSERVER_PORT=${WEBSERVER_PORT:-8080}
       # Notification channels

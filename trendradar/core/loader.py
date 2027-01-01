@@ -6,6 +6,7 @@
 """
 
 import os
+from dataclasses import asdict
 from pathlib import Path
 from typing import Dict, Any, Optional
 
@@ -13,6 +14,7 @@ import yaml
 from dotenv import load_dotenv
 
 from .config import parse_multi_account_config, validate_paired_configs
+from .jev_config import JevSettings
 from trendradar.utils.time import DEFAULT_TIMEZONE
 
 
@@ -709,6 +711,7 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
 
     # AI 模型共享配置
     config["AI"] = _load_ai_config(config_data)
+    config["JEV"] = asdict(JevSettings.from_mapping(config_data.get("jev")))
 
     # 联网搜索配置（放在 AI 之后，方便 DeepSeek 自动复用 AI_API_KEY）
     config["WEB_SEARCH"] = _load_web_search_config(config_data, ai_config=config["AI"])

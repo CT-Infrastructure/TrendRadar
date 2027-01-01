@@ -15,15 +15,23 @@ dependencies = [
     "boto3==1.43.123",
     "litellm==1.114.1",
     "json-repair==0.60.1",
-    "tenacity==8.5.0",
+    "tenacity>=8.5.0,<10",
 ]
 
 [project.scripts]
 trendradar = "trendradar.__main__:main"
 trendradar-mcp = "mcp_server.server:main"
 
+[project.optional-dependencies]
+jev = ["typesafe-sdk==0.7.6"]
+
 [dependency-groups]
 dev = []
+legacy-retries = ["tenacity==8.5.0"]
+
+[tool.uv]
+default-groups = ["dev", "legacy-retries"]
+conflicts = [[{ group = "legacy-retries" }, { extra = "jev" }]]
 
 [build-system]
 requires = ["hatchling"]
