@@ -4,6 +4,7 @@
 from typing import Dict
 
 from trendradar import __version__
+from trendradar.core.jev_config import JevSettings, diagnosis
 from trendradar.context import AppContext
 
 
@@ -13,6 +14,8 @@ def handle_status_commands(config: Dict) -> None:
 
     print("=" * 60)
     print(f"TrendRadar v{__version__} Schedule status")
+    _, jev_detail = diagnosis(JevSettings.from_mapping(config.get("JEV")))
+    print(f"Jev decisions: {jev_detail}")
     print("=" * 60)
 
     try:
