@@ -5,6 +5,8 @@ description = "TrendRadar - Trending news aggregation and analysis"
 requires-python = ">=3.12"
 dependencies = [
     "requests==2.33.0",
+    "urllib3==2.8.1",   # imported directly by trendradar/crawler/public_http.py
+    "certifi==2026.11.20",
     "pytz==2026.1",
     "PyYAML==6.0.3",
     "python-dotenv==1.2.4",

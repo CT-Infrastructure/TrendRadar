@@ -22,8 +22,11 @@ class JevSettings:
     circuit_failures: int = 3
     circuit_cooldown_seconds: float = 30.0
     failure_policy: FailurePolicy = "fallback"
+    screen_sources: bool = False
 
     def __post_init__(self):
+        if type(self.screen_sources) is not bool:
+            raise ValueError("jev.screen_sources must be a boolean")
         if type(self.enabled) is not bool:
             raise ValueError("jev.enabled must be a boolean")
         if self.mode not in ("off", "shadow", "hybrid"):

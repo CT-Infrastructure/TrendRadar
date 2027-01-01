@@ -81,11 +81,11 @@ class AppContext:
         self._storage_manager = None
         self._scheduler = None
         # All features in this run share one budget and circuit, including concurrent callers.
-        self.jev_client: DecisionClient = jev_client if jev_client is not None else JevClient(
-            JevSettings.from_mapping(config.get("JEV"))
-        )
+        settings = JevSettings.from_mapping(config.get("JEV"))
+        self.jev_client: DecisionClient = jev_client if jev_client is not None else JevClient(settings)
         # Observe-only headline classification results (ai_filter.jev_shadow). Never read by reports.
         self.jev_shadow_recorder = jev_shadow_recorder
+        self.trust_client = self.jev_client if settings.active and settings.screen_sources else None
 
     # === 配置访问 ===
 
@@ -498,6 +498,7 @@ class AppContext:
         if trans_config.get("ENABLED", False):
             ai_config = self.config.get("AI", {})
             translator = AITranslator(trans_config, ai_config)
+            translator.trust_client = self.trust_client
 
         return NotificationDispatcher(
             config=self.config,

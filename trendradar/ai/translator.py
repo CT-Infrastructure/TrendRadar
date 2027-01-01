@@ -11,6 +11,10 @@ from typing import Any, Dict, List
 
 from trendradar.ai.client import AIClient
 from trendradar.ai.prompt_loader import load_prompt_template
+from trendradar.source_trust import isolate_messages, screen_title
+
+WITHHELD_ERROR = "Withheld by the untrusted-source policy; original text kept"
+CONTENT_REFERENCE = "[Quoted source data: see sources.content in the data message]"
 
 
 @dataclass
@@ -32,10 +36,14 @@ class BatchTranslationResult:
     prompt: str = ""                # debug: 发送给 AI 的完整 prompt
     raw_response: str = ""          # debug: AI 原始响应
     parsed_count: int = 0           # debug: AI 响应解析出的条目数
+    withheld_count: int = 0         # 被不可信来源策略拦截、保留原文的条目数
 
 
 class AITranslator:
     """AI 翻译器"""
+
+    # Optional advisory classifier. It can only withhold more; deterministic screening always applies.
+    trust_client = None
 
     def __init__(self, translation_config: Dict[str, Any], ai_config: Dict[str, Any]):
         """
@@ -62,6 +70,12 @@ class AITranslator:
             label="Translation",
         )
 
+    def _instructions(self) -> str:
+        """The template with source text replaced by a reference to the quoted data message."""
+        return (self.user_prompt_template
+                .replace("{target_language}", self.target_language)
+                .replace("{content}", CONTENT_REFERENCE))
+
     def translate(self, text: str) -> TranslationResult:
         """
         翻译单条文本
@@ -87,14 +101,16 @@ class AITranslator:
             result.success = True
             return result
 
-        try:
-            # 构建提示词
-            user_prompt = self.user_prompt_template
-            user_prompt = user_prompt.replace("{target_language}", self.target_language)
-            user_prompt = user_prompt.replace("{content}", text)
+        screened = screen_title(text, self.trust_client)
+        if screened is None:
+            # Withheld entries fall back to the original text and are reported, not sent.
+            result.translated_text = text
+            result.error = WITHHELD_ERROR
+            return result
 
-            # 调用 AI API
-            response = self._call_ai(user_prompt)
+        try:
+            # 调用 AI API（来源文本作为独立的引用数据消息）
+            response = self._call_ai(self._instructions(), screened)
             result.translated_text = response.strip()
             result.success = True
 
@@ -140,17 +156,25 @@ class AITranslator:
         if not texts:
             return batch_result
 
-        # 过滤空文本
+        # 初始化结果列表
+        for text in texts:
+            batch_result.results.append(TranslationResult(original_text=text))
+
+        # 过滤空文本；被策略拦截的条目保留原文、单独计数，且不发送给模型。
+        # 编号只分配给发送的条目，回填仍按原始位置，输出与输入一一对应。
         non_empty_indices = []
         non_empty_texts = []
         for i, text in enumerate(texts):
             if text and text.strip():
+                screened = screen_title(text, self.trust_client)
+                if screened is None:
+                    batch_result.results[i].translated_text = text
+                    batch_result.results[i].error = WITHHELD_ERROR
+                    batch_result.withheld_count += 1
+                    batch_result.fail_count += 1
+                    continue
                 non_empty_indices.append(i)
-                non_empty_texts.append(text)
-
-        # 初始化结果列表
-        for text in texts:
-            batch_result.results.append(TranslationResult(original_text=text))
+                non_empty_texts.append(screened)
 
         # 空文本直接标记成功
         for i, text in enumerate(texts):
@@ -166,19 +190,16 @@ class AITranslator:
             # 构建批量翻译内容（使用编号格式）
             batch_content = self._format_batch_content(non_empty_texts)
 
-            # 构建提示词
-            user_prompt = self.user_prompt_template
-            user_prompt = user_prompt.replace("{target_language}", self.target_language)
-            user_prompt = user_prompt.replace("{content}", batch_content)
+            # 构建提示词（来源文本不进入指令消息）
+            user_prompt = self._instructions()
 
-            # 记录 debug 信息（包含完整的 system + user prompt）
-            if self.system_prompt:
-                batch_result.prompt = f"[system]\n{self.system_prompt}\n\n[user]\n{user_prompt}"
-            else:
-                batch_result.prompt = user_prompt
+            # 记录 debug 信息（包含完整的 system + user prompt + 引用数据）
+            batch_result.prompt = "\n\n".join(
+                f"[{m['role']}]\n{m['content']}" for m in isolate_messages(
+                    self.system_prompt, user_prompt, {"content": batch_content}))
 
             # 调用 AI API
-            response = self._call_ai(user_prompt)
+            response = self._call_ai(user_prompt, batch_content)
 
             # 记录 AI 原始响应
             batch_result.raw_response = response
@@ -202,7 +223,7 @@ class AITranslator:
             error_msg = f"Batch translation failed: {type(e).__name__}: {str(e)[:100]}"
             for idx in non_empty_indices:
                 batch_result.results[idx].error = error_msg
-            batch_result.fail_count = len(non_empty_indices)
+            batch_result.fail_count += len(non_empty_indices)
 
         return batch_result
 
@@ -282,11 +303,6 @@ class AITranslator:
 
         return translated[:expected_count], raw_parsed_count
 
-    def _call_ai(self, user_prompt: str) -> str:
-        """调用 AI API（使用 LiteLLM）"""
-        messages = []
-        if self.system_prompt:
-            messages.append({"role": "system", "content": self.system_prompt})
-        messages.append({"role": "user", "content": user_prompt})
-
-        return self.client.chat(messages)
+    def _call_ai(self, user_prompt: str, content: str) -> str:
+        """调用 AI API（使用 LiteLLM）。待翻译文本作为独立的、带引用标记的数据消息发送。"""
+        return self.client.chat(isolate_messages(self.system_prompt, user_prompt, {"content": content}))

@@ -439,6 +439,7 @@ storage:
 jev:
   enabled: false
   mode: "off"                   # off, shadow or hybrid
+  screen_sources: false         # Optional risk signal on AI inputs, shares the request budget
   model: "jev-latest"
   timeout_seconds: 10           # total wall-clock time, including retries
   max_concurrency: 2

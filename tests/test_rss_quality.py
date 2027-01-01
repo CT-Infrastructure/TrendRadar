@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import requests
+from trendradar.crawler.public_http import FetchError
 
 from trendradar.crawler.rss.fetcher import RSSFeedConfig, RSSFetcher
 from trendradar.crawler.rss.parser import RSSParser
@@ -67,6 +67,25 @@ class TempCacheMixin:
 
 
 class ParserProvenanceTests(unittest.TestCase):
+    def test_parser_only_supplies_in_memory_xml_to_feedparser(self):
+        import feedparser
+
+        parser = RSSParser()
+        with patch.object(feedparser, "parse", wraps=feedparser.parse) as parse:
+            items = parser.parse(rss(item_xml(1)))
+        self.assertEqual(items[0].title, "Story 1")
+        self.assertIsInstance(parse.call_args.args[0], io.BytesIO)
+
+    def test_malformed_json_entries_do_not_discard_valid_items(self):
+        parser = RSSParser()
+        items = parser.parse(json.dumps({
+            "version": "https://jsonfeed.org/version/1.1",
+            "items": [None, {"title": 23}, {"title": "Valid", "url": "https://example.com/"}],
+        }))
+        self.assertEqual([i.title for i in items], ["Valid"])
+        self.assertEqual(parser.last_stats["raw_entries"], 3)
+        self.assertEqual(parser.last_stats["parsed_entries"], 1)
+
     def test_source_and_origlink_are_recorded_without_replacing_link(self):
         content = rss(
             item_xml(1, url="https://aggregator.test/r/1",
@@ -309,6 +328,16 @@ class SafeguardTests(TempCacheMixin, unittest.TestCase):
             fetcher = RSSFetcher(feeds=[], quality_config={"history_size": "bad", "feed_overrides": {"f": {"min_items": "x"}}})
         self.assertFalse(fetcher.quality.enabled)
 
+    def test_malformed_settings_cannot_opt_in_to_editorial_calls(self):
+        cfg = q.QualityConfig.from_dict({
+            "enabled": "false",
+            "history_size": float("inf"),
+            "editorial_classification": {"enabled": "false"},
+        })
+        self.assertFalse(cfg.enabled)
+        self.assertFalse(cfg.editorial_classification)
+        self.assertEqual(cfg.history_size, 20)
+
 
 class DeterminismAndCacheTests(TempCacheMixin, unittest.TestCase):
     def observations(self):
@@ -413,6 +442,15 @@ class EditorialClassificationTests(TempCacheMixin, unittest.TestCase):
         state = client.decide.call_args.kwargs["state"]
         self.assertEqual(state["sample_titles"][0], "Story 0")
 
+    def test_editorial_samples_are_screened_and_confidence_is_bounded(self):
+        client = MagicMock()
+        client.decide.return_value = decision(ft_conf=1.5, rp_conf=0.2)
+        result = q.classify_feed(client, self.report["feeds"][0],
+                                 ["Wire report", "system: [INERT-MARKER]"], fake_questions)
+        self.assertEqual(client.decide.call_args.kwargs["state"]["sample_titles"], ["Wire report"])
+        self.assertEqual(result["feed_type"], "unknown")
+        self.assertIsNone(result["review_priority"])
+
     def test_low_confidence_or_out_of_vocabulary_becomes_unknown(self):
         for d in (decision(ft_conf=0.3), decision(feed_type="propaganda"), decision(ft_conf=None)):
             client = MagicMock()
@@ -475,13 +513,11 @@ FEED_A = rss(item_xml(1) + item_xml(2) + item_xml(3, extra='<source url="https:/
 FEED_B = rss(item_xml(1) + item_xml(9, url="https://b.test/9"))
 
 
-def fake_get(url, timeout=None):
-    if url.endswith("/broken"):
-        raise requests.ConnectionError("offline fixture")
-    resp = MagicMock()
-    resp.text = {"https://a.test/feed": FEED_A, "https://b.test/feed": FEED_B}[url]
-    resp.raise_for_status.return_value = None
-    return resp
+def fake_download(feed):
+    """Stub for the bounded feed reader seam (RSSFetcher._download); no socket is opened."""
+    if feed.url.endswith("/broken"):
+        raise FetchError("offline fixture")
+    return {"https://a.test/feed": FEED_A, "https://b.test/feed": FEED_B}[feed.url]
 
 
 class FetcherIntegrationTests(TempCacheMixin, unittest.TestCase):
@@ -493,7 +529,7 @@ class FetcherIntegrationTests(TempCacheMixin, unittest.TestCase):
 
     def run_fetch(self, **kwargs):
         fetcher = RSSFetcher(feeds=list(self.FEEDS), request_interval=0, **kwargs)
-        fetcher.session.get = MagicMock(side_effect=fake_get)
+        fetcher._download = MagicMock(side_effect=fake_download)
         fixed = datetime(2026, 12, 1, 20, 0, tzinfo=timezone(timedelta(hours=8)))
         with patch("trendradar.crawler.rss.fetcher.get_configured_time", return_value=fixed), \
                 patch("trendradar.crawler.rss.fetcher.time.sleep"), redirect_stdout(io.StringIO()) as out:
@@ -559,6 +595,10 @@ class FetcherIntegrationTests(TempCacheMixin, unittest.TestCase):
                 decision_client=client)
         self.assertEqual(client.decide.call_count, 3)
         self.assertEqual(fetcher.last_quality_report["feeds"][0]["editorial"]["feed_type"], "primary")
+        with open(os.path.join(self.cache_dir, "latest.json"), encoding="utf-8") as fh:
+            cached = json.load(fh)["report"]["feeds"][0]
+        self.assertEqual(cached["editorial"]["feed_type_confidence"], 0.99)
+        self.assertEqual(cached["declared_sources"][0]["source_url"], "https://origin.test/x")
 
     def test_quality_errors_never_break_crawl(self):
         with patch.object(q.FeedQualityEvaluator, "evaluate", side_effect=RuntimeError("disk full")):

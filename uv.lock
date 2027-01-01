@@ -2629,6 +2629,7 @@ source = { editable = "." }
 default-groups = ["dev", "legacy-retries"]
 dependencies = [
     { name = "boto3" },
+    { name = "certifi" },
     { name = "fastmcp" },
     { name = "feedparser" },
     { name = "json-repair" },
@@ -2640,6 +2641,7 @@ dependencies = [
     { name = "starlette" },
     { name = "tenacity", version = "8.5.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-10-trendradar-legacy-retries'" },
     { name = "tenacity", version = "9.2.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-10-trendradar-jev' or extra != 'group-10-trendradar-legacy-retries'" },
+    { name = "urllib3" },
     { name = "websockets" },
 ]
 
@@ -2656,6 +2658,7 @@ legacy-retries = [
 [package.metadata]
 requires-dist = [
     { name = "boto3", specifier = "==1.43.123" },
+    { name = "certifi", specifier = "==2026.11.20" },
     { name = "fastmcp", specifier = "==4.2.10" },
     { name = "feedparser", specifier = "==6.0.12" },
     { name = "json-repair", specifier = "==0.60.1" },
@@ -2667,6 +2670,7 @@ requires-dist = [
     { name = "starlette", specifier = "==1.10.0" },
     { name = "tenacity", specifier = ">=8.5.0,<10" },
     { name = "typesafe-sdk", marker = "extra == 'jev'", specifier = "==0.7.6" },
+    { name = "urllib3", specifier = "==2.8.1" },
     { name = "websockets", specifier = "==15.0.1" },
 ]
 provides-extras = ["jev"]

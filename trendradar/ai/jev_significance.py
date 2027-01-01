@@ -36,6 +36,7 @@ from typing import Literal, Protocol, TypedDict
 from trendradar.ai.jev_client import DecisionClient, DecisionResult, DecisionStatus, NoulQuestion, ScoreQuestion
 from trendradar.core.jev_config import SDK_VERSION
 from trendradar.core.significance_config import SignificanceSettings
+from trendradar.source_trust import POLICY as SOURCE_POLICY, screen_title
 
 Level = Literal["routine", "noteworthy", "major", "urgent"]
 LEVELS: tuple[Level, ...] = ("routine", "noteworthy", "major", "urgent")
@@ -76,7 +77,7 @@ def build_questions(settings: SignificanceSettings) -> dict:
 
 def policy_version(settings: SignificanceSettings) -> str:
     """Changes whenever the questions or the persisted review rule change, so cached scores are recomputed."""
-    spec = [POLICY_NAME, SCORE_INSTRUCTIONS, list(SCORE_RUBRIC), settings.review_threshold,
+    spec = [POLICY_NAME, SOURCE_POLICY, SCORE_INSTRUCTIONS, list(SCORE_RUBRIC), settings.review_threshold,
             REVIEW_INSTRUCTIONS if settings.review_threshold is not None else None]
     digest = hashlib.sha256(json.dumps(spec, ensure_ascii=False).encode("utf-8")).hexdigest()
     return f"{POLICY_NAME}+{digest[:12]}"
@@ -141,7 +142,8 @@ def collect_candidates(stats: Sequence[Mapping] | None, rss_items: Sequence[Mapp
     for entry in entries:
         members = clusters[entry["cluster_key"] or f"#{entry['position']}"]
         candidates.append(Candidate(**entry, cluster_size=len(members),
-                                    source_diversity=len({m["source_name"] for m in members})))
+                                    source_diversity=max(1, len({m["source_name"].strip().casefold() for m in members
+                                                             if m["source_name"].strip()}))))
     return candidates
 
 
@@ -419,8 +421,9 @@ class SignificanceObserver:
         self.ledger = ledger if ledger is not None else InMemorySignificanceLedger(settings)
         self.questions = build_questions(settings)
 
-    def _score(self, candidate: Candidate) -> SignificanceDecision:
-        state = {"headline": candidate.title, "source": candidate.source_name, "source_type": candidate.source_type}
+    def _score(self, candidate: Candidate, headline: str) -> SignificanceDecision:
+        state = {"headline": headline, "source": screen_title(candidate.source_name) or "",
+                 "source_type": candidate.source_type, "trust": "untrusted"}
         try:
             result = self.client.decide(state=state, questions=self.questions)
         except Exception:
@@ -433,11 +436,12 @@ class SignificanceObserver:
             candidates = collect_candidates(copy.deepcopy(stats), copy.deepcopy(rss_items))
             assessments = []
             for candidate in candidates:
-                if candidate.position >= self.settings.max_items:
+                headline = screen_title(candidate.title) if candidate.position < self.settings.max_items else None
+                if not headline:
                     assessments.append(assess(candidate, SignificanceDecision("skipped"), self.settings, "skipped"))
                     continue
                 try:
-                    decision, origin = self.ledger.resolve(candidate, lambda c=candidate: self._score(c))
+                    decision, origin = self.ledger.resolve(candidate, lambda c=candidate, h=headline: self._score(c, h))
                 except Exception:
                     decision, origin = SignificanceDecision("failed", error_code="classification_error"), "computed"
                 assessments.append(assess(candidate, decision, self.settings, origin))

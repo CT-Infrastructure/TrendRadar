@@ -58,10 +58,10 @@ def _parse_non_negative_number(raw: Any, caster: Callable[[Any], Any], label: st
         return None
     try:
         value = caster(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         print(f"[RSS quality] Ignoring invalid {label}={raw!r}")
         return None
-    if not math.isfinite(value):
+    if isinstance(value, float) and not math.isfinite(value):
         print(f"[RSS quality] Ignoring invalid {label}={raw!r}")
         return None
     if value < 0:
@@ -159,9 +159,9 @@ class QualityConfig:
 
         editorial = data.get("editorial_classification") or {}
         if isinstance(editorial, dict):
-            editorial_enabled = bool({str(k).lower(): v for k, v in editorial.items()}.get("enabled", False))
+            editorial_enabled = {str(k).lower(): v for k, v in editorial.items()}.get("enabled") is True
         else:
-            editorial_enabled = bool(editorial)
+            editorial_enabled = editorial is True
 
         raw_thresholds = data.get("thresholds")
         thresholds = (
@@ -174,7 +174,7 @@ class QualityConfig:
         history_size = max(1, parsed_history) if parsed_history is not None else 20
 
         return cls(
-            enabled=bool(data.get("enabled", False)),
+            enabled=data.get("enabled") is True,
             cache_dir=str(data.get("cache_dir") or os.path.join("output", "rss_quality")),
             history_size=history_size,
             thresholds=QualityThresholds.from_dict(thresholds),
@@ -328,7 +328,10 @@ def _evaluate_feed(
     missing_guid = sum(1 for i in items if not i["guid"] or i["guid"] == i["url"])
 
     # Provenance: declared original sources and cross-feed syndication.
-    declared_sources = sum(1 for i in items if is_valid_article_url(i["source_url"]))
+    declared_sources = [
+        {"url": i["url"], "source_url": i["source_url"]}
+        for i in items if is_valid_article_url(i["source_url"])
+    ]
     syndicated = []
     for i in items:
         cu = canonical_url(i["url"]) if is_valid_article_url(i["url"]) else ""
@@ -354,7 +357,7 @@ def _evaluate_feed(
         "stable_url_rate": stable_rate,
         "stable_url_compared": compared,
         "content_rate": _ratio(with_content, n),
-        "declared_original_sources": declared_sources,
+        "declared_original_sources": len(declared_sources),
         "syndicated_entries": len(syndicated),
     }
 
@@ -428,6 +431,7 @@ def _evaluate_feed(
         "checks": checks,
         "metrics": metrics,
         "syndication": syndicated,
+        "declared_sources": declared_sources,
         "editorial": None,
     }
 
@@ -480,11 +484,15 @@ class FeedQualityEvaluator:
         as_of: datetime,
         use_cache: bool = True,
         write_cache: bool = True,
+        decision_client: Optional["DecisionClient"] = None,
     ) -> Dict[str, Any]:
         if as_of.tzinfo is None:
             as_of = as_of.replace(tzinfo=timezone.utc)
         observations = sorted(observations, key=lambda o: o.feed_id)
-        fingerprint = _fingerprint(_input_payload(observations, as_of, self.config))
+        include_editorial = self.config.editorial_classification and decision_client is not None
+        payload = _input_payload(observations, as_of, self.config)
+        payload["editorial"] = include_editorial
+        fingerprint = _fingerprint(payload)
         cache = self.load_cache() if (use_cache or write_cache) else {}
 
         cached_report = cache.get("report")
@@ -543,6 +551,8 @@ class FeedQualityEvaluator:
             "cache_hit": False,
         }
 
+        if include_editorial:
+            report = attach_editorial(report, observations, decision_client)
         if write_cache:
             merged_history = dict(history_all)
             merged_history.update(new_history)
@@ -562,7 +572,7 @@ class FeedQualityEvaluator:
 # ---------------------------------------------------------------------------
 
 class DecisionClient(Protocol):
-    """Shape of the planned Jev decision client (trendradar.ai.jev_client, not merged yet)."""
+    """Subset of the Jev decision interface used for optional RSS diagnostics."""
 
     def decide(self, state: Dict[str, Any], questions: Dict[str, Any]) -> Any: ...
 
@@ -617,10 +627,13 @@ def classify_feed(
     questions = (question_factory or default_question_factory)()
     if not questions:
         return _unknown("unavailable", "decision client interface not installed")
+    from trendradar.source_trust import screen_title
+
     state = {
         "feed_id": feed_report["feed_id"],
         "feed_name": feed_report.get("feed_name", ""),
-        "sample_titles": list(sample_titles[:5]),
+        "trust": "untrusted",
+        "sample_titles": [text for title in sample_titles[:5] if (text := screen_title(title))],
     }
     try:
         result = client.decide(state=state, questions=questions)
@@ -641,7 +654,7 @@ def classify_feed(
             and isinstance(conf, (int, float))
             and not isinstance(conf, bool)
             and math.isfinite(conf)
-            and conf >= min_confidence
+            and min_confidence <= conf <= 1
         ):
             out["feed_type"], out["feed_type_confidence"] = value, round(float(conf), 4)
         else:
@@ -654,6 +667,7 @@ def classify_feed(
             isinstance(value, (int, float)) and not isinstance(value, bool)
             and math.isfinite(value) and float(value).is_integer() and 0 <= value < len(REVIEW_PRIORITIES)
             and isinstance(conf, (int, float)) and not isinstance(conf, bool) and math.isfinite(conf)
+            and min_confidence <= conf <= 1
         ):
             out["review_priority"] = REVIEW_PRIORITIES[int(value)]
             out["review_priority_confidence"] = round(float(conf), 4)

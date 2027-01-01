@@ -187,6 +187,7 @@ class NotificationDispatcher:
             merged_result.results.extend(result.results)
             merged_result.success_count += result.success_count
             merged_result.fail_count += result.fail_count
+            merged_result.withheld_count += getattr(result, "withheld_count", 0)
 
             # debug 模式：输出每批的详细信息
             if self.config.get("DEBUG", False):
@@ -223,6 +224,8 @@ class NotificationDispatcher:
             return report_data, rss_items, rss_new_items, standalone_data
 
         print(f"[Translation] Completed: {result.success_count}/{result.total_count} succeeded")
+        if result.withheld_count:
+            print(f"[Translation] Kept {result.withheld_count} headlines untranslated under the untrusted-source policy")
 
         # 回填翻译结果（仅在翻译文本非空时替换，防止空翻译覆盖原始标题）
         for i, (loc_type, idx1, idx2) in enumerate(title_locations):
