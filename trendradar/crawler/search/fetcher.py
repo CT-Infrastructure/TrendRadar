@@ -107,6 +107,7 @@ class WebSearchFetcher:
         ai_config: Optional[Dict[str, Any]] = None,
         storage_manager: Any = None,
         timezone: str = DEFAULT_TIMEZONE,
+        router: Any = None,
     ):
         """
         初始化联网搜索抓取器
@@ -144,7 +145,7 @@ class WebSearchFetcher:
 
         self._provider_cache: Dict[str, BaseSearchProvider] = {}
         self._rewriter: Optional[SearchQueryRewriter] = (
-            SearchQueryRewriter(ai_config=self.ai_config, storage_manager=self.storage_manager)
+            SearchQueryRewriter(ai_config=self.ai_config, storage_manager=self.storage_manager, router=router)
             if self.query_mode == "smart"
             else None
         )

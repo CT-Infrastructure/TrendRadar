@@ -69,6 +69,7 @@ class SearchQueryRewriter:
         self,
         ai_config: Optional[Dict[str, Any]] = None,
         storage_manager: Any = None,
+        router: Any = None,
     ):
         """
         初始化查询改写器
@@ -79,6 +80,7 @@ class SearchQueryRewriter:
         """
         self.ai_config: Dict[str, Any] = dict(ai_config or {})
         self.storage_manager: Any = storage_manager
+        self.router = router
         self._client: Optional[AIClient] = None
 
     @staticmethod
@@ -242,7 +244,15 @@ class SearchQueryRewriter:
             if isinstance(configured_max_tokens, int) and configured_max_tokens > 0:
                 chat_kwargs["max_tokens"] = min(configured_max_tokens, 800)
 
-            raw_response = client.chat(messages, **chat_kwargs)
+            if self.router is None:
+                raw_response = client.chat(messages, **chat_kwargs)
+            else:
+                from trendradar.ai.routing import routed_chat
+
+                raw_response = routed_chat(
+                    self.router, client, messages, route=self.router.settings.filter_route,
+                    purpose="search_rewrite", max_output_tokens=chat_kwargs.get("max_tokens", 800),
+                )
             queries, ori_question = self._parse_rewrite_json(raw_response, max_query_length)
             ori_question = ori_question or fallback_query
 

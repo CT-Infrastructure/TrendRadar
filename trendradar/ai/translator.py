@@ -45,7 +45,7 @@ class AITranslator:
     # Optional advisory classifier. It can only withhold more; deterministic screening always applies.
     trust_client = None
 
-    def __init__(self, translation_config: Dict[str, Any], ai_config: Dict[str, Any]):
+    def __init__(self, translation_config: Dict[str, Any], ai_config: Dict[str, Any], router: Any = None):
         """
         初始化 AI 翻译器
 
@@ -63,6 +63,8 @@ class AITranslator:
 
         # 创建 AI 客户端（基于 LiteLLM）
         self.client = AIClient(ai_config)
+        # Optional run-scoped AIRouter. None keeps the existing single-model requests.
+        self.router = router
 
         # 加载提示词模板
         self.system_prompt, self.user_prompt_template = load_prompt_template(
@@ -305,4 +307,11 @@ class AITranslator:
 
     def _call_ai(self, user_prompt: str, content: str) -> str:
         """调用 AI API（使用 LiteLLM）。待翻译文本作为独立的、带引用标记的数据消息发送。"""
-        return self.client.chat(isolate_messages(self.system_prompt, user_prompt, {"content": content}))
+        messages = isolate_messages(self.system_prompt, user_prompt, {"content": content})
+
+        if self.router is None:
+            return self.client.chat(messages)
+        from trendradar.ai.routing import routed_chat
+
+        return routed_chat(self.router, self.client, messages,
+                           route=self.router.settings.translation_route, purpose="translation")
