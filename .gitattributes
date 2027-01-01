@@ -1,0 +1,4 @@
+# Brand masters are byte-exact; do not normalize line endings.
+editor/public/favicon.svg -text
+editor/src/assets/brand/*.svg -text
+*.woff2 binary

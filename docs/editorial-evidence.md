@@ -1,6 +1,6 @@
 # Editorial evidence checks
 
-This optional check compares each sentence of a successful AI analysis with the headline and RSS summary text that the same run retrieved. It is off by default. When it is off, reports, notifications and `AIAnalysisResult` stay the same, except for a new `editorial_review` field that remains `None`.
+This optional check compares sentences in a successful AI analysis with headlines, RSS summaries and web search excerpts retrieved in the same run. It is off by default. When it is off, reports and notifications stay the same and `AIAnalysisResult.editorial_review` remains `None`.
 
 ```yaml
 editorial_evidence:
@@ -22,9 +22,11 @@ The check reports wording overlap with retrieved text. It does not verify facts.
 | `reasons` | Machine codes such as `quote_not_in_source`, `number_differs_from_source`, `drops_source_hedge` (the source says "reportedly" or 据传 and the summary does not), `only_flagged_sources` and `high_consequence_needs_corroboration`. |
 | `sources` | Up to three matching sources with the run reference, source name, safe http(s) URL and coverage. |
 
-The review takes the most severe claim disposition. Claims beyond `max_claims` are counted in `truncated_claims`, and a review with unchecked claims is never `publish`. If the check raises an error, the review is `human_review` with error `evidence_check_error`.
+The review takes the most severe claim disposition. Sentences exceeding `max_claim_chars` and claims beyond `max_claims` are counted in `truncated_claims` and labelled as unverified. A review with unchecked claims is never `publish`. If the check raises an error, the review is `human_review` with error `evidence_check_error`.
 
 Words are matched case-insensitively without stop words. Chinese text uses character bigrams. Paraphrase, negation and claims synthesized across many headlines can appear unsupported. A trend summary often has `revise` claims, which show where a reader should look. Outlook and recommendation sentences are checked like any other sentence.
+
+Short claims containing numbers or high-consequence terms also receive a check. For example, “10 dead” and “死亡10人” both require corroboration. Each supporting source must contain all the claim's figures and quotations. A citation must point to a supporting source. An unrelated article retrieved in the same run cannot support a citation. The corroboration count excludes unnamed sources, search provider names used as placeholders, duplicate publisher names and repeat links to one article.
 
 ## Public summary
 
@@ -56,5 +58,5 @@ The HTML report adds an "Editorial evidence check" block inside the AI analysis 
 
 ## Integration points
 
-- `sources_from_report(stats, rss_stats, settings, isolate=..., significance=...)` accepts a callable that returns isolated text, or `None` to quarantine a source. The callable receives the original title and summary lines. Quarantined sources are counted and excluded. When `trendradar.source_trust` (#11) is present, the application passes `source_trust_isolation(settings)`. It screens with `screen_source` and no advisory client, so it adds no decision requests. Without that module, sources are only normalized and bounded.
-- `significance_index(report)` reads `NewsAnalyzer.significance_report` from #8 (schema `significance-assessment/1`) and matches each assessment by source type, source name and original title. Only `status: success` records count. A `major` or `urgent` level, or `needs_review`, makes a matching claim high-consequence. When no matching record is `corroborated`, the claim also gets `significance_uncorroborated`. Failed, abstained or skipped scores, a missing report and malformed records have no effect. The corroboration rule above still applies.
+- `sources_from_report(stats, rss_stats, settings, isolate=..., significance=..., search_stats=...)` accepts a callable that returns isolated text, or `None` to quarantine a source. The callable receives the original title and summary lines. Web search results use the snippet if the summary is empty. Quarantined sources are counted and excluded. The application passes `source_trust_isolation(settings)`, which uses `screen_source` without making additional decision requests.
+- Only when Jev is enabled in `hybrid` mode, `significance_index(report)` reads `NewsAnalyzer.significance_report` (schema `significance-assessment/1`) and matches each assessment by source type, source name and original title. Only successful assessments count. A `major` or `urgent` level, or `needs_review`, makes a matching claim high-consequence. When no matching record is `corroborated`, the claim also gets `significance_uncorroborated`. Failed, abstained or skipped scores, a missing report and malformed records have no effect. The corroboration rule above still applies.

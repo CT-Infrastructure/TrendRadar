@@ -48,7 +48,9 @@ def _create_test_html_file(ctx: AppContext) -> Optional[str]:
         html_path = output_dir / f"notification_test_{ctx.format_time()}.html"
         html_content = f"""<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="UTF-8"><title>TrendRadar Notification Test</title></head>
+<head><meta charset="UTF-8"><title>TrendRadar Notification Test</title>
+<style>body{{font-family:'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;color:#0F172A;padding:20px;max-width:800px;margin:0 auto}}
+h2{{color:#005ADD}}</style></head>
 <body>
 <h2>TrendRadar Notification Connectivity Test</h2>
 <p>Test time: {now.strftime('%Y-%m-%d %H:%M:%S')} ({ctx.timezone})</p>

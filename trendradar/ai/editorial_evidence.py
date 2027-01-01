@@ -38,7 +38,7 @@ _RANK = {"publish": 0, "revise": 1, "human_review": 2}
 # Return the isolated text, or None to quarantine the source. #11 supplies the real policy.
 SourceIsolation = Callable[[str], str | None]
 
-_SECTIONS = ("core_trends", "sentiment_controversy", "signals", "rss_insights", "outlook_strategy")
+_SECTIONS = ("core_trends", "sentiment_controversy", "signals", "rss_insights", "search_insights", "outlook_strategy")
 
 _HIGH_CONSEQUENCE = re.compile(
     r"\b(?:kill(?:s|ed|ing)?|dead|deaths?|died|dies|fatal\w*|casualt\w+|arrest\w*|charged|indict\w*"
@@ -56,11 +56,11 @@ _HEDGE = re.compile(
 )
 _QUOTE = re.compile(r'"([^"]{4,})"|“([^”]{2,})”|「([^」]{2,})」|『([^』]{2,})』')
 _URL = re.compile(r"https?://[^\s<>\"'）)】]+", re.IGNORECASE)
-_NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?%?")
+_NUMBER = re.compile(r"(?<![A-Za-z0-9_.])[+-]?\d+(?:,\d{3})*(?:\.\d+)?%?")
 _LATIN = re.compile(r"[a-z][a-z'\-]*[a-z]|[a-z]")
 _CJK = re.compile(r"[㐀-䶿一-鿿]+")
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f​-‏‪-‮⁦-⁩]")
-_LIST_MARKER = re.compile(r"^\s*(?:\d+[.)、]\s*|[-*•·]\s*|【[^】]{0,40}】\s*[:：]?\s*)+")
+_LIST_MARKER = re.compile(r"^\s*(?:\d+(?:[)、]|\.(?!\d))\s*|[-*•·](?!\d)\s*|【[^】]{0,40}】\s*[:：]?\s*)+")
 _SPLIT = re.compile(r"\n+|(?<=[。！？；!?;])\s*|(?<=\.)\s+(?=[A-Z0-9\"“【一-鿿])")
 _STOP = frozenset(
     "the a an and or but of to in on at for from by with as is are was were be been being this that these "
@@ -222,11 +222,13 @@ def sources_from_report(
     settings: EditorialEvidenceSettings = EditorialEvidenceSettings(),
     isolate: SourceIsolation | None = None,
     significance: Mapping[SignificanceKey, Mapping] | None = None,
+    *, search_stats: Iterable[Mapping] | None = None,
 ) -> tuple[list[SourceDocument], int]:
     """Collect the headline groups sent to analysis. Returns sources and the quarantine count."""
     sources: list[SourceDocument] = []
     quarantined = 0
-    groups = [("hotlist", g) for g in stats or ()] + [("rss", g) for g in rss_stats or ()]
+    inputs = (("hotlist", stats), ("rss", rss_stats), ("search", search_stats))
+    groups = ((kind, group) for kind, entries in inputs for group in entries or ())
     for source_type, group in groups:
         titles = group.get("titles", ()) if isinstance(group, Mapping) else ()
         for item in titles if isinstance(titles, (list, tuple)) else ():
@@ -235,7 +237,10 @@ def sources_from_report(
             if not isinstance(item, Mapping):
                 continue
             limit = settings.max_source_chars
-            raw_title, raw_summary = (v[:limit] if isinstance(v, str) else "" for v in (item.get("title"), item.get("summary")))
+            excerpt = item.get("summary")
+            if source_type == "search" and not excerpt:
+                excerpt = item.get("snippet")
+            raw_title, raw_summary = (v[:limit] if isinstance(v, str) else "" for v in (item.get("title"), excerpt))
             title, summary = _clean(raw_title, limit), _clean(raw_summary, limit)
             if not title:
                 continue
@@ -252,9 +257,13 @@ def sources_from_report(
                 title, text = lines[0], _clean(" ".join(lines), limit * 2)
             scored = (significance or {}).get(
                 (source_type, str(item.get("source_name") or ""), item.get("title")), {})
+            name = item.get("source_name") or item.get("feed_name") or item.get("source")
+            if source_type == "search" and name == item.get("provider"):
+                # A search provider can fill an empty site name in the report.
+                name = ""
             sources.append(SourceDocument(
                 ref=f"S{len(sources) + 1}",
-                source_name=_clean(item.get("source_name") or item.get("feed_name") or item.get("source"), 200),
+                source_name=_clean(name, 200),
                 title=title,
                 url=_safe_url(item.get("url") or item.get("link")),
                 text=text[:settings.max_source_chars * 2],
@@ -286,8 +295,13 @@ def source_trust_isolation(settings: EditorialEvidenceSettings) -> SourceIsolati
 
 def _claim_sentence(raw: str | None, settings: EditorialEvidenceSettings) -> str | None:
     """The checkable sentence in one split piece, or None when it carries no claim."""
-    sentence = _clean(_LIST_MARKER.sub("", raw or ""), settings.max_claim_chars)
-    return sentence if len(_claim_terms(sentence)[0]) >= 2 else None
+    # Keep one extra character to distinguish a complete sentence from an unchecked suffix.
+    sentence = _clean(_LIST_MARKER.sub("", raw or ""), settings.max_claim_chars + 1)
+    if len(sentence) > settings.max_claim_chars:
+        return sentence
+    words, numbers = _claim_terms(sentence)
+    # Even very short headlines such as "10 dead" and "死亡10人" need evidence.
+    return sentence if len(words) >= 2 or numbers or _HIGH_CONSEQUENCE.search(sentence) else None
 
 
 def extract_claims(result: Any, settings: EditorialEvidenceSettings) -> tuple[list[tuple[str, str]], int]:
@@ -303,7 +317,7 @@ def extract_claims(result: Any, settings: EditorialEvidenceSettings) -> tuple[li
             sentence = _claim_sentence(raw, settings)
             if sentence is None:
                 continue
-            if len(claims) >= settings.max_claims:
+            if len(claims) >= settings.max_claims or len(sentence) > settings.max_claim_chars:
                 dropped += 1
             else:
                 claims.append((section, sentence))
@@ -349,6 +363,18 @@ def _advisory_flags(sources: Sequence[SourceDocument], client: DecisionClient,
     return results
 
 
+def _publisher_count(sources: Sequence[SourceDocument]) -> int:
+    """Count distinct named outlets conservatively, without reusing a linked article."""
+    publishers, links = set(), set()
+    # Sort for a stable choice when two sources use different names for the same link.
+    for name, link in sorted((_phrase(s.source_name), s.url.partition("#")[0]) for s in sources):
+        if not name or name in publishers or (link and link in links):
+            continue
+        publishers.add(name)
+        links.add(link)
+    return len(publishers)
+
+
 def _assess(section: str, claim: str, sources: Sequence[SourceDocument], source_terms: Sequence[set],
             applied: Mapping[str, tuple[str, ...]], settings: EditorialEvidenceSettings) -> ClaimAssessment:
     reasons: list[str] = []
@@ -370,6 +396,7 @@ def _assess(section: str, claim: str, sources: Sequence[SourceDocument], source_
         high = True
         reasons.append("advisory_unverified_high_impact")
 
+    supporting = []
     if not sources:
         status: Status = "no_sources"
         reasons.append("no_retrieved_sources")
@@ -378,31 +405,35 @@ def _assess(section: str, claim: str, sources: Sequence[SourceDocument], source_
         reasons.append("no_matching_source_text")
     else:
         status = "supported"
-        joined = [_phrase(s.text) for s in matched]
-        source_numbers = set().union(*(_numbers(s.text) for s in matched))
-        missing = numbers - source_numbers
-        if missing:
-            status = "discrepancy" if source_numbers else "unsupported"
-            reasons.append("number_differs_from_source" if source_numbers else "number_not_in_source")
-        for groups in _QUOTE.findall(claim):
-            quote = _phrase(next(g for g in groups if g))
-            if not any(quote in text for text in joined):
+        # Each corroborating source must independently contain all claimed figures and quotes.
+        # Combining partial details from unrelated items would create unsupported evidence.
+        supporting = [s for s in matched if numbers <= _numbers(s.text)]
+        if not supporting:
+            has_numbers = any(_numbers(s.text) for s in matched)
+            status = "discrepancy" if has_numbers else "unsupported"
+            reasons.append("number_differs_from_source" if has_numbers else "number_not_in_source")
+        quotes = [_phrase(next(g for g in groups if g)) for groups in _QUOTE.findall(claim)]
+        if quotes and supporting:
+            supporting = [s for s in supporting if all(q in _phrase(s.text) for q in quotes)]
+            if not supporting:
                 status = "discrepancy"
                 reasons.append("quote_not_in_source")
         cited = {_safe_url(u.rstrip(".,;")) for u in _URL.findall(claim)} - {""}
         if cited - {s.url for s in sources}:
             status = "discrepancy"
             reasons.append("cites_unretrieved_url")
-        if any(_HEDGE.search(s.text) for s in matched) and not _HEDGE.search(claim):
+        elif cited - {s.url for s in supporting}:
+            status = "discrepancy"
+            reasons.append("citation_does_not_support_claim")
+        if any(_HEDGE.search(s.text) for s in supporting) and not _HEDGE.search(claim):
             reasons.append("drops_source_hedge")
-        if all(set(applied.get(s.ref, ())) & {"advertorial", "clickbait", "sourcing_weak", "sourcing_none"}
-               for s in matched):
+        if supporting and all(set(applied.get(s.ref, ())) & {"advertorial", "clickbait", "sourcing_weak", "sourcing_none"}
+                              for s in supporting):
             reasons.append("only_flagged_sources")
 
-    corroborating = {(s.source_name or s.ref).casefold() for s in matched}
     if status != "supported":
         disposition: Disposition = "human_review" if high else "revise"
-    elif high and len(corroborating) < settings.corroboration:
+    elif high and _publisher_count(supporting) < settings.corroboration:
         disposition = "human_review"
         reasons.append("high_consequence_needs_corroboration")
     elif "drops_source_hedge" in reasons or "only_flagged_sources" in reasons:

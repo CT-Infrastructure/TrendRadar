@@ -1,15 +1,16 @@
-"""
-TrendRadar MCP Server, implemented with FastMCP 2.0.
-
-Provides MCP tools over either stdio or HTTP.
-"""
+"""TrendRadar MCP server using FastMCP over stdio or HTTP."""
 
 import asyncio
 import json
+from pathlib import Path
 from typing import List, Optional, Dict, Union
 
-from fastmcp import FastMCP
+from dotenv import load_dotenv
+from fastmcp import FastMCP, __version__ as fastmcp_version
+from fastmcp.server.middleware import Middleware, MiddlewareContext
 
+from . import __version__ as mcp_version
+from .http_auth import http_auth_middleware
 from .tools.data_query import DataQueryTools
 from .tools.analytics import AnalyticsTools
 from .tools.search_tools import SearchTools
@@ -18,12 +19,42 @@ from .tools.system import SystemManagementTools
 from .tools.storage_sync import StorageSyncTools
 from .tools.article_reader import ArticleReaderTools
 from .tools.notification import NotificationTools
+from .tools.web_search import WebSearchTools
 from .utils.date_parser import DateParser
 from .utils.errors import MCPError
 
 
-# Create the FastMCP 2.0 application
-mcp = FastMCP('trendradar-news')
+class N8nMetadataMiddleware(Middleware):
+    """Ignore unrecognized n8n metadata while FastMCP validates tool arguments."""
+
+    _metadata = frozenset({"sessionId", "action", "chatInput", "toolCallId"})
+
+    async def on_call_tool(self, context: MiddlewareContext, call_next):
+        arguments = context.message.arguments
+        if (
+            not isinstance(arguments, dict)
+            or self._metadata.isdisjoint(arguments)
+            or context.fastmcp_context is None
+        ):
+            return await call_next(context)
+
+        tool = await context.fastmcp_context.fastmcp.get_tool(context.message.name)
+        if tool is None or not isinstance(tool.parameters, dict):
+            return await call_next(context)
+
+        properties = tool.parameters.get("properties")
+        if isinstance(properties, dict):
+            ignored = self._metadata.intersection(arguments).difference(properties)
+            if ignored:
+                filtered = {k: v for k, v in arguments.items() if k not in ignored}
+                context = context.copy(
+                    message=context.message.model_copy(update={"arguments": filtered})
+                )
+        return await call_next(context)
+
+
+mcp = FastMCP('trendradar-news', version=mcp_version)
+mcp.add_middleware(N8nMetadataMiddleware())
 
 # Shared tool instances, initialized on first request
 _tools_instances = {}
@@ -40,6 +71,7 @@ def _get_tools(project_root: Optional[str] = None):
         _tools_instances['storage'] = StorageSyncTools(project_root)
         _tools_instances['article'] = ArticleReaderTools(project_root)
         _tools_instances['notification'] = NotificationTools(project_root)
+        _tools_instances['web_search'] = WebSearchTools(project_root)
     return _tools_instances
 
 
@@ -97,6 +129,22 @@ async def get_keywords_resource() -> str:
         "word_groups": config.get("word_groups", []),
         "total_groups": config.get("total_groups", 0),
         "description": "TrendRadar keyword configuration"
+    }, ensure_ascii=False, indent=2)
+
+
+@mcp.resource("config://search-queries")
+async def get_search_queries_resource() -> str:
+    """
+    Get the web search query configuration.
+
+    Return the topics and filters configured in config/search_queries.txt.
+    """
+    tools = _get_tools()
+    status = await asyncio.to_thread(tools['data'].get_web_search_status)
+    return json.dumps({
+        "topics": status.get("configured_topics", []),
+        "total_topics": status.get("configured_topics_count", 0),
+        "description": "TrendRadar web search query configuration (config/search_queries.txt)"
     }, ensure_ascii=False, indent=2)
 
 
@@ -291,6 +339,155 @@ async def get_rss_feeds_status() -> str:
     return json.dumps(result, ensure_ascii=False, indent=2)
 
 
+# ==================== 联网搜索工具 ====================
+
+@mcp.tool
+async def get_latest_web_search(
+    topics: Optional[List[str]] = None,
+    days: int = 1,
+    limit: int = 50,
+    include_summary: bool = False
+) -> str:
+    """
+    获取最新的本地联网搜索数据（支持多日查询）
+
+    查询 TrendRadar 已抓取并存储在本地 output/search/{date}.db 中的联网搜索结果，
+    跨天自动按 URL 去重，并按日期、质量分与发布时间排序。
+
+    Args:
+        topics: 搜索主题 ID 或主题名称列表（可选），如 ['人工智能产业政策'] 或 ['topic_a1b2c3d4']；不指定则返回全部主题
+        days: 获取最近 N 天的数据，默认 1（仅今天），最大 30 天
+        limit: 返回条数限制，默认 50，最大 500
+        include_summary: 是否包含完整长摘要，默认 False（默认返回短摘要 snippet 以节省 token）
+
+    Returns:
+        JSON 格式的联网搜索结果列表，每条包含标题、主题、链接、站点、发布时间、质量分、权威度与摘要
+
+    Examples:
+        - get_latest_web_search()
+        - get_latest_web_search(topics=['人工智能产业政策'], days=3, include_summary=True)
+    """
+    tools = _get_tools()
+    result = await asyncio.to_thread(
+        tools['data'].get_latest_web_search,
+        topics=topics,
+        days=days,
+        limit=limit,
+        include_summary=include_summary,
+    )
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@mcp.tool
+async def search_web_history(
+    keyword: str,
+    topics: Optional[List[str]] = None,
+    days: int = 7,
+    limit: int = 50,
+    include_summary: bool = False
+) -> str:
+    """
+    在本地联网搜索历史库中按关键词检索
+
+    在最近 N 天的本地联网搜索数据库中匹配标题、短摘要（snippet）与长摘要（summary），
+    跨天按 URL 去重，按质量分与发布时间排序返回。不发起外部网络请求。
+
+    Args:
+        keyword: 搜索关键词（必需）
+        topics: 搜索主题 ID 或主题名称列表（可选），不指定则检索所有主题
+        days: 检索最近 N 天的数据，默认 7 天，最大 30 天
+        limit: 返回条数限制，默认 50，最大 500
+        include_summary: 是否包含完整长摘要，默认 False
+
+    Returns:
+        JSON 格式的匹配联网搜索条目列表
+
+    Examples:
+        - search_web_history(keyword="算力")
+        - search_web_history(keyword="试点政策", topics=['低空经济最新政策'], days=14)
+    """
+    tools = _get_tools()
+    result = await asyncio.to_thread(
+        tools['data'].search_web_history,
+        keyword=keyword,
+        topics=topics,
+        days=days,
+        limit=limit,
+        include_summary=include_summary,
+    )
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@mcp.tool
+async def get_web_search_status() -> str:
+    """
+    获取联网搜索数据与任务配置状态
+
+    查看本地已归档的联网搜索日期、今日各搜索主题抓取条数，以及 config/search_queries.txt 中配置的搜索主题列表。
+
+    Returns:
+        JSON 格式的联网搜索状态，包含：
+        - available_dates: 最近可用搜索日期列表
+        - total_dates: 本地联网搜索数据总天数
+        - today_topics: 今日各搜索主题统计 {topic_id: {name, item_count}}
+        - configured_topics: 当前配置的搜索主题列表
+        - configured_topics_count: 配置主题总数
+        - generated_at: 生成时间
+
+    Examples:
+        - get_web_search_status()
+    """
+    tools = _get_tools()
+    result = await asyncio.to_thread(tools['data'].get_web_search_status)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@mcp.tool
+async def live_web_search(
+    query: str,
+    count: int = 10,
+    freshness_days: int = 7,
+    min_score: float = 0.0,
+    min_authority: int = -1,
+    need_content: bool = False,
+    provider: Optional[str] = None
+) -> str:
+    """
+    实时调用搜索引擎检索全网最新信息
+
+    直接调用已配置的搜索引擎 API（默认 DeepSeek Search）执行即时联网检索，
+    适合查询本地历史库尚未收录的突发消息、专题资料或实时事实核查。
+
+    Args:
+        query: 搜索关键词或问题（必需）
+        count: 返回结果条数，范围 1~50，默认 10
+        freshness_days: 仅检索最近 N 天发布的内容，0 表示不限制时间，默认 7
+        min_score: 最低质量分门槛（0.0~1.0，如 0.5 为 DeepSeek 优质线），默认 0.0（不过滤）
+        min_authority: 最低来源权威度（-1~4，-1 表示不限制，2~3 偏向官网/权威媒体），默认 -1
+        need_content: 是否附带完整网页 Markdown 正文（消耗更多 token），默认 False
+        provider: 指定搜索引擎名称（如 "deepseek"），留空使用配置默认值
+
+    Returns:
+        JSON 格式的实时搜索结果，每条包含标题、链接、来源站点、发布时间、质量分、权威度、短摘要与长摘要（可选正文）
+
+    Examples:
+        - live_web_search(query="DeepSeek 最新模型发布")
+        - live_web_search(query="低空经济政策 site:gov.cn", count=5, min_score=0.5, min_authority=2)
+    """
+    tools = _get_tools()
+    result = await asyncio.to_thread(
+        tools['web_search'].live_web_search,
+        query=query,
+        count=count,
+        freshness_days=freshness_days,
+        min_score=min_score,
+        min_authority=min_authority,
+        need_content=need_content,
+        provider=provider,
+    )
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
 @mcp.tool
 async def get_news_by_date(
     date_range: Optional[Union[Dict[str, str], str]] = None,
@@ -298,14 +495,14 @@ async def get_news_by_date(
     limit: int = 50,
     include_url: bool = False
 ) -> str:
-    """Get news for a date or range for historical analysis and comparison.
+    """Get trending news for a date or inclusive date range within the past 365 days.
 
     Args:
         date_range: A range object such as {"start": "2025-01-01", "end": "2025-01-07"},
             a supported relative expression such as "today" or "last 7 days",
             or a single date such as "2025-01-15". Defaults to today.
         platforms: Platform IDs such as ['zhihu', 'weibo']; omit for all platforms.
-        limit: Maximum number of results; default 50, maximum 1000.
+        limit: Maximum results across the range. Defaults to 50, up to 1000.
         include_url: Include source URLs; default False to reduce output size.
 
     Returns:
@@ -663,7 +860,7 @@ async def get_current_config(
     """Get the current system configuration.
 
     Args:
-        section: "all" (default), "crawler", "push", "keywords", or "weights".
+        section: "all" (default), "crawler", "push", "keywords", "weights", or "web_search" (credentials omitted).
 
     Returns:
         JSON configuration details."""
@@ -801,22 +998,26 @@ async def list_available_dates(
 @mcp.tool
 async def read_article(
     url: str,
-    timeout: int = 30
+    timeout: int = 30,
+    provider: str = "auto"
 ) -> str:
     """Read an article URL and return Markdown suitable for analysis.
 
-    Uses Jina AI Reader to convert a page to Markdown and remove common page
+    Uses DeepSeek Fetch or Jina AI Reader to convert a page to Markdown and remove common page
     clutter such as navigation and advertisements. Useful for article details,
     summaries, translation, and content analysis.
 
     Suggested flow:
-        1. Search with search_news(include_url=True) to find article links.
+        1. Search with search_news(include_url=True) or live_web_search() to find article links.
         2. Call read_article(url=the_link).
         3. Analyze, summarize, or translate the returned Markdown.
 
     Args:
         url: Required article URL starting with http:// or https://.
         timeout: Request timeout in seconds; default 30, clamped to 10-60.
+
+        provider: "auto" tries configured DeepSeek Fetch then Jina. Use "deepseek"
+            or "jina" to choose a single provider.
 
     Returns:
         JSON containing the article's Markdown content.
@@ -825,13 +1026,13 @@ async def read_article(
         read_article(url="https://example.com/news/123")
 
     Note:
-        Requests are spaced 5 seconds apart. Paywalls, login requirements, and
+        Jina requests are spaced 5 seconds apart. Paywalls, login requirements, and
         the reader service's availability can limit the content returned."""
     tools = _get_tools()
     timeout = min(max(timeout, 10), 60)
     result = await asyncio.to_thread(
         tools['article'].read_article,
-        url=url, timeout=timeout
+        url=url, timeout=timeout, provider=provider
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -839,9 +1040,10 @@ async def read_article(
 @mcp.tool
 async def read_articles_batch(
     urls: List[str],
-    timeout: int = 30
+    timeout: int = 30,
+    provider: str = "auto"
 ) -> str:
-    """Read up to five articles, spacing requests 5 seconds apart.
+    """Read up to five articles, spacing Jina requests 5 seconds apart.
 
     Suggested flow:
         1. Search with search_news(include_url=True) to collect article links.
@@ -851,6 +1053,9 @@ async def read_articles_batch(
     Args:
         urls: Required article URLs; at most five are processed.
         timeout: Timeout per article in seconds; default 30, clamped to 10-60.
+
+        provider: "auto" tries configured DeepSeek Fetch then Jina. Use "deepseek"
+            or "jina" to choose a single provider.
 
     Returns:
         JSON containing each article's content and status.
@@ -865,7 +1070,7 @@ async def read_articles_batch(
     timeout = min(max(timeout, 10), 60)
     result = await asyncio.to_thread(
         tools['article'].read_articles_batch,
-        urls=urls, timeout=timeout
+        urls=urls, timeout=timeout, provider=provider
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -975,20 +1180,29 @@ async def send_notification(
 
 # ==================== Server entry point ====================
 
+DEFAULT_HTTP_HOST = "127.0.0.1"
+
+
 def run_server(
     project_root: Optional[str] = None,
     transport: str = 'stdio',
-    host: str = '0.0.0.0',
+    host: str = DEFAULT_HTTP_HOST,
     port: int = 3333
 ):
     """Start the MCP server.
 
     Args:
         project_root: Project root directory.
-        transport: "stdio" or "http"; defaults to "stdio".
-        host: HTTP listen address; defaults to 0.0.0.0.
-        port: HTTP listen port; defaults to 3333."""
-    # Initialize tool instances
+        transport: Transport mode, 'stdio' or 'http'.
+        host: HTTP bind address, defaults to local access.
+        port: HTTP port, defaults to 3333.
+    """
+    # 与工具使用相同的项目根目录，读取令牌前先加载 .env，不依赖 AI 库的导入时机。
+    root = Path(project_root) if project_root else Path(__file__).resolve().parents[1]
+    load_dotenv(root / ".env", override=False)
+    auth = http_auth_middleware() if transport == 'http' else None
+
+    # 初始化工具实例
     _get_tools(project_root)
 
     # Print startup information to stderr in stdio mode; stdout carries JSON-RPC
@@ -999,7 +1213,7 @@ def run_server(
 
     print()
     print("=" * 60)
-    print("  TrendRadar MCP Server - FastMCP 2.0")
+    print(f"  TrendRadar MCP Server v{mcp_version} (FastMCP {fastmcp_version})")
     print("=" * 60)
     print(f"  Transport: {transport.upper()}")
 
@@ -1007,8 +1221,11 @@ def run_server(
         print("  Protocol: MCP over stdio (standard input/output)")
         print("  Communication: MCP client over standard input/output")
     elif transport == 'http':
-        print(f"  Protocol: MCP over HTTP")
+        print("  Protocol: MCP over HTTP")
         print(f"  Listening on: {host}:{port}")
+        print(f"  Bearer authentication: {'enabled' if auth else 'disabled'}")
+        if not auth and host not in (DEFAULT_HTTP_HOST, '::1', 'localhost'):
+            print("  Warning: HTTP is listening beyond localhost without MCP_HTTP_TOKEN. Restrict network access to the port.")
 
     if project_root:
         print(f"  Project directory: {project_root}")
@@ -1029,6 +1246,12 @@ def run_server(
     print("    4. get_latest_rss         - Get the latest RSS items")
     print("    5. search_rss             - Search RSS items")
     print("    6. get_rss_feeds_status   - Get RSS feed status")
+    print()
+    print("    === Web search tools ===")
+    print("    7. get_latest_web_search  - Get recent local web search results")
+    print("    8. search_web_history     - Search local web search history")
+    print("    9. get_web_search_status  - Get configured topics and search status")
+    print("    10. live_web_search       - Run a live web search")
     print()
     print("    === Search tools ===")
     print("    7. search_news            - Search news (keyword/fuzzy/entity)")
@@ -1068,20 +1291,21 @@ def run_server(
 
     # Run the requested transport
     if transport == 'stdio':
-        mcp.run(transport='stdio')
+        mcp.run(transport='stdio', show_banner=False)
     elif transport == 'http':
-        # HTTP transport
         mcp.run(
             transport='http',
+            show_banner=False,
             host=host,
             port=port,
-            path='/mcp'  # HTTP endpoint path
+            path='/mcp',
+            middleware=[auth] if auth else None,
         )
     else:
         raise ValueError(f"Unsupported transport: {transport}")
 
 
-if __name__ == '__main__':
+def main():
     import argparse
 
     parser = argparse.ArgumentParser(
@@ -1095,12 +1319,12 @@ See README-Cherry-Studio.md for setup instructions.
         '--transport',
         choices=['stdio', 'http'],
         default='stdio',
-        help='Transport: stdio (default) or http'
+        help='Transport: stdio (default) or http. Set MCP_HTTP_TOKEN to enable HTTP Bearer authentication.'
     )
     parser.add_argument(
         '--host',
-        default='0.0.0.0',
-        help='HTTP listen address (default: 0.0.0.0)'
+        default=DEFAULT_HTTP_HOST,
+        help='HTTP bind address (default: %(default)s). Specify 0.0.0.0 to listen on all IPv4 interfaces.'
     )
     parser.add_argument(
         '--port',
@@ -1121,3 +1345,7 @@ See README-Cherry-Studio.md for setup instructions.
         host=args.host,
         port=args.port
     )
+
+
+if __name__ == '__main__':
+    main()
