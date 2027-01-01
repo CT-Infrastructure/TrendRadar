@@ -123,6 +123,27 @@ rss:
                                       # - Positive integer: push only articles within N days
                                       # - 0: disable filtering, push all articles
 
+  # Feed-quality diagnostics (off by default). Read-only: never filters, reorders
+  # or re-attributes articles. Prints a per-feed health report after each crawl and
+  # caches it in cache_dir/latest.json (view: python -m trendradar.crawler.rss.quality).
+  # Scores describe feed mechanics, not the accuracy of any article.
+  quality:
+    enabled: false
+    cache_dir: "output/rss_quality"
+    history_size: 20                  # fetch outcomes kept per feed for success rate
+    thresholds:
+      min_items: 5                    # rate checks are skipped below this sample size
+      stale_after_days: 30            # lenient so slow-publishing feeds are not flagged
+      max_duplicate_rate: 0.3
+      max_malformed_rate: 0.2
+      min_content_rate: 0.5
+      min_stable_url_rate: 0.9
+      min_fetch_success_rate: 0.8
+      min_fetch_history: 3
+    feed_overrides: {}                # e.g. {"quarterly-journal": {"stale_after_days": 120, "exempt": ["content"]}}
+    editorial_classification:
+      enabled: false                  # optional advisory feed-type / review-priority labels; needs a decision client
+
   # A single feed may set max_age_days to override the global setting:
   # - Not set: use global freshness_filter.max_age_days (default 3 days)
   # - Positive integer: override the global setting, push only articles within this many days

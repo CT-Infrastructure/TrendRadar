@@ -8,7 +8,7 @@ RSS 抓取器
 import time
 import random
 from dataclasses import dataclass
-from typing import List, Dict, Optional, Tuple
+from typing import Any, List, Dict, Optional, Tuple
 
 import requests
 
@@ -41,6 +41,8 @@ class RSSFetcher:
         timezone: str = DEFAULT_TIMEZONE,
         freshness_enabled: bool = True,
         default_max_age_days: int = 3,
+        quality_config: Optional[Dict[str, Any]] = None,
+        decision_client: Any = None,
     ):
         """
         初始化抓取器
@@ -54,6 +56,8 @@ class RSSFetcher:
             timezone: 时区配置（如 'Asia/Shanghai'）
             freshness_enabled: 是否启用新鲜度过滤
             default_max_age_days: 默认最大文章年龄（天）
+            quality_config: 源质量诊断配置（rss.quality）；默认关闭，关闭时抓取行为完全不变
+            decision_client: 可选的决策客户端，仅在 editorial_classification 开启时使用
         """
         self.feeds = [f for f in feeds if f.enabled]
         self.request_interval = request_interval
@@ -66,6 +70,13 @@ class RSSFetcher:
 
         self.parser = RSSParser()
         self.session = self._create_session()
+
+        # 源质量诊断（只读、可选）。关闭时不收集、不写文件。
+        from .quality import QualityConfig
+        self.quality = QualityConfig.from_dict(quality_config)
+        self.decision_client = decision_client
+        self.last_quality_report: Optional[Dict[str, Any]] = None
+        self._quality_stats: Dict[str, Dict[str, Any]] = {}
 
     def _create_session(self) -> requests.Session:
         """创建请求会话"""
@@ -119,10 +130,18 @@ class RSSFetcher:
                         raise
 
             parsed_items = self.parser.parse(response.text, feed.url)
+            parse_stats = dict(self.parser.last_stats)
 
             # 限制条目数量（0=不限制）
             if feed.max_items > 0:
                 parsed_items = parsed_items[:feed.max_items]
+
+            if self.quality.enabled:
+                # 仅记录出处信息，不修改条目（原始链接与归属保持不变）
+                parse_stats["provenance"] = [
+                    (p.source_url or "", p.source_title or "") for p in parsed_items
+                ]
+                self._quality_stats[feed.id] = parse_stats
 
             # 转换为 RSSItem（使用配置的时区）
             now = get_configured_time(self.timezone)
@@ -181,6 +200,8 @@ class RSSFetcher:
         all_items: Dict[str, List[RSSItem]] = {}
         id_to_name: Dict[str, str] = {}
         failed_ids: List[str] = []
+        errors: Dict[str, str] = {}
+        self._quality_stats = {}
 
         # 使用配置的时区
         now = get_configured_time(self.timezone)
@@ -202,19 +223,59 @@ class RSSFetcher:
 
             if error:
                 failed_ids.append(feed.id)
+                errors[feed.id] = error
             else:
                 all_items[feed.id] = items
 
         total_items = sum(len(items) for items in all_items.values())
         print(f"[RSS] Crawl completed: {len(all_items)} feeds succeeded, {len(failed_ids)} failed; total: {total_items} items")
 
-        return RSSData(
+        rss_data = RSSData(
             date=crawl_date,
             crawl_time=crawl_time,
             items=all_items,
             id_to_name=id_to_name,
             failed_ids=failed_ids,
         )
+
+        if self.quality.enabled:
+            self._run_quality(rss_data, errors, now)
+
+        return rss_data
+
+    def _run_quality(self, rss_data: RSSData, errors: Dict[str, str], now) -> None:
+        """计算源质量诊断；任何异常都不会影响抓取结果。"""
+        try:
+            from .quality import (
+                FeedObservation, FeedQualityEvaluator, attach_editorial, format_report, item_view,
+            )
+
+            observations = []
+            for feed in self.feeds:
+                stats = self._quality_stats.get(feed.id, {})
+                provenance = stats.get("provenance", [])
+                items = rss_data.items.get(feed.id, [])
+                views = []
+                for idx, item in enumerate(items):
+                    src_url, src_title = provenance[idx] if idx < len(provenance) else ("", "")
+                    views.append(item_view(item, src_url, src_title))
+                observations.append(FeedObservation(
+                    feed_id=feed.id,
+                    feed_name=feed.name,
+                    error=errors.get(feed.id),
+                    raw_entries=stats.get("raw_entries"),
+                    parsed_entries=stats.get("parsed_entries"),
+                    parse_warning=bool(stats.get("bozo", False)),
+                    items=tuple(views),
+                ))
+            report = FeedQualityEvaluator(self.quality).evaluate(observations, as_of=now)
+            if self.quality.editorial_classification and self.decision_client is not None:
+                # 编辑分类仅为建议信息，附加在报告副本上，不改变健康指标
+                report = attach_editorial(report, observations, self.decision_client)
+            self.last_quality_report = report
+            print(format_report(report))
+        except Exception as e:
+            print(f"[RSS quality] Diagnostics skipped: {e}")
 
     @classmethod
     def from_config(cls, config: Dict) -> "RSSFetcher":
@@ -280,4 +341,5 @@ class RSSFetcher:
             timezone=config.get("timezone", DEFAULT_TIMEZONE),
             freshness_enabled=freshness_enabled,
             default_max_age_days=default_max_age_days,
+            quality_config=config.get("quality"),
         )
