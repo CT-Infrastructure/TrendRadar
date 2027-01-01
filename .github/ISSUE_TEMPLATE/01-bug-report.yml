@@ -62,7 +62,7 @@ body:
       description: |
         For an AI analysis problem, include the exact model name.
         Model capabilities can affect analysis and tool behavior.
-      placeholder: "For example: deepseek/deepseek-chat, openai/gpt-4o, gemini/gemini-2.5-flash"
+      placeholder: "For example: deepseek/deepseek-flash, openai/gpt-4o, gemini/gemini-3.5-flash-lite"
     validations:
       required: false
 

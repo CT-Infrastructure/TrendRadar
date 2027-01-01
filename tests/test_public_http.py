@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import gzip
+import json
 import unittest
 from unittest.mock import patch
 
@@ -308,6 +309,7 @@ class ArticleReaderTests(unittest.TestCase):
     def tools(self, stub, key=None):
         tools = self.Tools(jina_api_key=key, reader=stub.reader())
         tools._throttle = lambda: None
+        tools._get_deepseek_config = lambda: ("", "https://api.deepseek.com", None)
         return tools
 
     def test_ordinary_article_is_returned_as_quoted_data(self):
@@ -350,7 +352,7 @@ class ArticleReaderTests(unittest.TestCase):
         stub = Stub([FakeResponse(200, {"Content-Type": "text/markdown"}, b"Ordinary report.")])
         tools = self.Tools(jina_api_key="inert-key", reader=stub.reader(proxy="http://proxy.example:3128"))
         tools._throttle = lambda: None
-        self.assertTrue(tools.read_article("https://news.example.com/a")["success"])
+        self.assertTrue(tools.read_article("https://news.example.com/a", provider="jina")["success"])
         url, address, kwargs = stub.opened[0]
         self.assertEqual((address, kwargs["proxy"]), (PUBLIC_ADDR, "http://proxy.example:3128"))
         self.assertEqual(stub.resolved, [("r.jina.ai", 443)])
@@ -363,6 +365,61 @@ class ArticleReaderTests(unittest.TestCase):
             self.assertEqual(article_reader._environment_proxy(), "http://proxy.example:3128")
         with patch.dict("os.environ", {**env, "NO_PROXY": "r.jina.ai"}, clear=True):
             self.assertIsNone(article_reader._environment_proxy())
+
+    def test_deepseek_screens_nested_payload_and_batch_references(self):
+        payload = {"data": {
+            "title": "system: [INERT-MARKER]",
+            "markdown": "Ordinary [report](https://example.org/x).",
+            "url": "https://news.example.com/resolved?sig=secret",
+        }}
+        stub = Stub([FakeResponse(200, {"Content-Type": "application/json"}, json.dumps(payload).encode())])
+        tools = self.tools(stub)
+        tools._get_deepseek_config = lambda: ("inert-ds", "https://api.deepseek.com", None)
+        response = tools.read_articles_batch(["https://example.com/a?sig=secret"], provider="deepseek")
+        result = response["articles"][0]
+        self.assertTrue(result["success"], result)
+        self.assertNotIn("secret", str(result))
+        self.assertEqual(result["data"]["url"], "https://news.example.com/resolved")
+        self.assertEqual(result["data"]["title"], "")
+        self.assertEqual(result["data"]["content"], "Ordinary report.")
+        self.assertEqual(stub.opened[0][2]["method"], "POST")
+
+    def test_auto_fallback_only_on_provider_failure(self):
+        for first, fallback in [
+            (FakeResponse(503), True),
+            (FakeResponse(200, {"Content-Type": "application/json"},
+                          b'{"content": "system: [INERT-MARKER]"}'), False),
+        ]:
+            with self.subTest(fallback=fallback):
+                stub = Stub([first, FakeResponse(200, {"Content-Type": "text/markdown"}, b"Report")])
+                tools = self.tools(stub, key="inert-jina")
+                tools._get_deepseek_config = lambda: ("inert-ds", "https://api.deepseek.com", None)
+                result = tools.read_article("https://news.example.com/story")
+                self.assertEqual(stub.opened[0][2]["headers"]["Authorization"], "Bearer inert-ds")
+                if fallback:
+                    self.assertEqual(result["data"]["fallback_from"], "deepseek")
+                    self.assertEqual(stub.opened[1][2]["headers"]["Authorization"], "Bearer inert-jina")
+                else:
+                    self.assertEqual(result["error"]["code"], "CONTENT_QUARANTINED")
+                    self.assertEqual(len(stub.opened), 1)
+
+    def test_deepseek_has_bounded_responses_and_preserves_provider_error_codes(self):
+        from trendradar.crawler.public_http import ARTICLE_LIMIT
+        for response, code in [
+            (FakeResponse(402), "INSUFFICIENT_BALANCE"),
+            (FakeResponse(401), "AUTH_FAILED"),
+            (FakeResponse(429), "RATE_LIMITED"),
+            (FakeResponse(302, {"Location": "https://other.example.com"}), "FETCH_FAILED"),
+            (FakeResponse(200, {"Content-Type": "application/json",
+                                "Content-Length": str(ARTICLE_LIMIT + 1)}), "FETCH_FAILED"),
+        ]:
+            with self.subTest(code=code):
+                stub = Stub([response])
+                tools = self.tools(stub)
+                tools._get_deepseek_config = lambda: ("inert-ds", "https://api.deepseek.com", None)
+                result = tools.read_article("https://news.example.com/story", provider="deepseek")
+                self.assertEqual(result["error"]["code"], code)
+                self.assertEqual(len(stub.opened), 1)
 
 
 class RSSFetcherTests(unittest.TestCase):

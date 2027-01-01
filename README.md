@@ -1,61 +1,80 @@
 <div align="center" id="trendradar">
 
-<a href="https://github.com/CT-Infrastructure/TrendRadar" title="TrendRadar English Edition">
-  <img src="_image/banner.webp" alt="TrendRadar Banner" width="80%">
-</a>
+<!-- sync:banner:start -->
+<p align="center">
+  <a href="https://github.com/CT-Infrastructure/TrendRadar" title="TrendRadar">
+    <img src="docs/images/banner.png" alt="TrendRadar by CompleteTech LLC – News briefings tailored to your interests" width="100%">
+  </a>
+</p>
+<!-- sync:banner:end -->
 
 Deploy in <strong>30 seconds</strong> — Say goodbye to endless scrolling, only see the news you truly care about
 
+<!-- sync:site-links:start -->
 <a href="https://trendradar.sandev.cc/en/" title="TrendRadar Official Website"><strong>🌐 Official Website</strong></a> · <a href="https://trendradar.sandev.cc/en/docs/quick-start/" title="TrendRadar Docs"><strong>📖 Documentation</strong></a> · <a href="https://trendradar.sandev.cc/en/docs/self-hosted-sources/" title="Self-hosted news sources with AI"><strong>AI Self-Hosted Sources</strong></a>
+<!-- sync:site-links:end -->
 
+<!-- sync:feature-badges:start -->
+[![RSS Feed aggregation](https://img.shields.io/badge/RSS-Feed_aggregation-CB4103?style=flat&labelColor=34495E&logo=rss&logoColor=white)](#rss-feed-support-v450-new)
+[![Web search Topic tracking](https://img.shields.io/badge/Web_search-Topic_tracking-0065E4?style=flat&labelColor=34495E)](#web-search-support-v6120-new)
+[![AI Smart filtering](https://img.shields.io/badge/AI-Smart_filtering-4F46E5?style=flat&labelColor=34495E)](#ai-smart-news-filtering-v650-new)
+[![AI News briefings](https://img.shields.io/badge/AI-News_briefings-7C3AED?style=flat&labelColor=34495E)](#ai-analysis-push-v500-new)
+[![MCP Chat with your news](https://img.shields.io/badge/MCP-Chat_with_your_news-C52477?style=flat&labelColor=34495E)](#mcp-clients)
+
+[![WeCom Alerts](https://img.shields.io/badge/WeCom-Alerts-DDE7EF?style=flat&labelColor=34495E)](#wework)
+[![WeChat Alerts](https://img.shields.io/badge/WeChat-Alerts-DDE7EF?style=flat&labelColor=34495E)](#personal-wechat)
+[![Feishu Alerts](https://img.shields.io/badge/Feishu-Alerts-DDE7EF?style=flat&labelColor=34495E)](#feishu)
+[![DingTalk Alerts](https://img.shields.io/badge/DingTalk-Alerts-DDE7EF?style=flat&labelColor=34495E)](#dingtalk)
+[![Telegram Alerts](https://img.shields.io/badge/Telegram-Alerts-DDE7EF?style=flat&labelColor=34495E)](#telegram)
+<br>
+[![Email Alerts](https://img.shields.io/badge/Email-Alerts-DDE7EF?style=flat&labelColor=34495E)](#email)
+[![ntfy Alerts](https://img.shields.io/badge/ntfy-Alerts-DDE7EF?style=flat&labelColor=34495E)](#ntfy)
+[![Bark Alerts](https://img.shields.io/badge/Bark-Alerts-DDE7EF?style=flat&labelColor=34495E)](#bark)
+[![Slack Alerts](https://img.shields.io/badge/Slack-Alerts-DDE7EF?style=flat&labelColor=34495E)](#slack)
+[![Webhook Alerts](https://img.shields.io/badge/Webhook-Alerts-DDE7EF?style=flat&labelColor=34495E)](#generic-webhook)
+
+[![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-4F46E5?style=flat&logo=githubactions&logoColor=white)](#github-actions)
+[![Docker](https://img.shields.io/badge/Docker-0065E4?style=flat&logo=docker&logoColor=white)](#6-docker-deployment)
+[![Run locally](https://img.shields.io/badge/Run_locally-027968?style=flat&logo=python&logoColor=white)](#local-deploy)
+[![GitHub Pages](https://img.shields.io/badge/GitHub_Pages-4F46E5?style=flat&logo=github&logoColor=white)](#web-deployment)
+[![Cloudflare Pages](https://img.shields.io/badge/Cloudflare_Pages-CB4103?style=flat&logo=cloudflare&logoColor=white)](#cloudflare-deploy)
+<!-- sync:feature-badges:end -->
+
+<!-- sync:rank-badges:start -->
 <a href="https://trendshift.io/repositories/14726?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-14726" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/14726/monthly" alt="sansan0%2FTrendRadar | Trendshift" width="250" height="55"/></a>
+<a href="https://www.star-history.com/?type=date&repos=sansan0%2Ftrendradar" target="_blank" rel="noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/badge?repo=sansan0/trendradar&theme=dark" /><img alt="Star History Rank" src="https://api.star-history.com/badge?repo=sansan0/trendradar" width="196" height="55" /></picture></a>
+<!-- sync:rank-badges:end -->
 
-[![GitHub Stars](https://img.shields.io/github/stars/sansan0/TrendRadar?style=flat-square&logo=github&color=yellow)](https://github.com/sansan0/TrendRadar/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/sansan0/TrendRadar?style=flat-square&logo=github&color=blue)](https://github.com/sansan0/TrendRadar/network/members)
-[![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg?style=flat-square)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v6.11.0-blue.svg)](https://github.com/sansan0/TrendRadar)
-[![MCP](https://img.shields.io/badge/MCP-v4.1.1-green.svg)](https://github.com/sansan0/TrendRadar)
-[![Docker Pulls](https://img.shields.io/docker/pulls/wantcat/trendradar?style=flat-square&logo=docker&logoColor=white&label=TrendRadar%20Pulls&color=2496ED)](https://hub.docker.com/r/wantcat/trendradar)
-[![Docker Pulls](https://img.shields.io/docker/pulls/wantcat/trendradar-mcp?style=flat-square&logo=docker&logoColor=white&label=MCP%20Pulls&color=2496ED)](https://hub.docker.com/r/wantcat/trendradar-mcp)
-[![RSS](https://img.shields.io/badge/RSS-Feed_Support-orange.svg?style=flat-square&logo=rss&logoColor=white)](#rss-feed-support-v450-new)
-[![AI Translation](https://img.shields.io/badge/AI-Multi--Language-purple.svg?style=flat-square)](#ai-multi-language-translation-v520-new)
-[![MCP Support](https://img.shields.io/badge/MCP-AI_Analysis-FF6B6B?style=flat-square&logo=ai&logoColor=white)](#-mcp-clients)
-[![AI Analysis Push](https://img.shields.io/badge/AI-Analysis_Push-FF6B6B?style=flat-square&logo=openai&logoColor=white)](#ai-analysis-push-v500-new)
-[![AI Smart Filter](https://img.shields.io/badge/AI-Smart_News_Filter-9B59B6?style=flat-square&logo=openai&logoColor=white)](#ai-smart-news-filtering-v650-new)
-
-[![WeWork](https://img.shields.io/badge/WeWork-Notification-00D4AA?style=flat-square)](https://work.weixin.qq.com/)
-[![WeChat](https://img.shields.io/badge/WeChat-Notification-00D4AA?style=flat-square)](https://weixin.qq.com/)
-[![Telegram](https://img.shields.io/badge/Telegram-Notification-00D4AA?style=flat-square)](https://telegram.org/)
-[![DingTalk](https://img.shields.io/badge/DingTalk-Notification-00D4AA?style=flat-square)](#)
-[![Feishu](https://img.shields.io/badge/Feishu-Notification-00D4AA?style=flat-square)](https://www.feishu.cn/)
-[![Email](https://img.shields.io/badge/Email-Notification-00D4AA?style=flat-square)](#)
-[![ntfy](https://img.shields.io/badge/ntfy-Notification-00D4AA?style=flat-square)](https://github.com/binwiederhier/ntfy)
-[![Bark](https://img.shields.io/badge/Bark-Notification-00D4AA?style=flat-square)](https://github.com/Finb/Bark)
-[![Slack](https://img.shields.io/badge/Slack-Notification-00D4AA?style=flat-square)](https://slack.com/)
-[![Generic Webhook](https://img.shields.io/badge/Generic-Webhook-607D8B?style=flat-square&logo=webhook&logoColor=white)](#)
-
-
-[![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-Automation-2088FF?style=flat-square&logo=github-actions&logoColor=white)](#-quick-start)
-[![GitHub Pages](https://img.shields.io/badge/GitHub_Pages-Deployment-4285F4?style=flat-square&logo=github&logoColor=white)](https://sansan0.github.io/TrendRadar)
-[![Docker](https://img.shields.io/badge/Docker-Deployment-2496ED?style=flat-square&logo=docker&logoColor=white)](#6-docker-deployment)
-[![Local Deploy](https://img.shields.io/badge/Local-Deployment-28A745?style=flat-square&logo=python&logoColor=white)](#local-deploy)
-[![Cloudflare Pages](https://img.shields.io/badge/Cloudflare_Pages-Deployment-F38020?style=flat-square&logo=cloudflare&logoColor=white)](#cloudflare-deploy)
+<!-- sync:core-badges:start -->
+[![GitHub Stars](https://img.shields.io/github/stars/sansan0/TrendRadar?style=flat&labelColor=34495E&logo=github&logoColor=white&color=FFC21A)](https://github.com/sansan0/TrendRadar/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/sansan0/TrendRadar?style=flat&labelColor=34495E&logo=github&logoColor=white&color=4DE4BD)](https://github.com/sansan0/TrendRadar/network/members)
+[![Follow @heysandev on X](https://img.shields.io/badge/follow-heysandev-D7373F?style=flat-square&logo=x&logoColor=white)](https://x.com/heysandev)
+<br>
+[![License](https://img.shields.io/badge/license-GPL--3.0-DDE7EF.svg?style=flat&labelColor=34495E)](LICENSE)
+[![Version](https://img.shields.io/badge/version-v6.13.0-7C3AED.svg?style=flat&labelColor=34495E)](https://github.com/sansan0/TrendRadar)
+[![MCP](https://img.shields.io/badge/MCP-v5.0.0-C52477.svg?style=flat&labelColor=34495E)](#mcp-clients)
+[![TrendRadar Docker Pulls](https://img.shields.io/docker/pulls/wantcat/trendradar?style=flat&labelColor=34495E&color=58D5FF&logo=docker&logoColor=white&label=TrendRadar%20Pulls)](https://hub.docker.com/r/wantcat/trendradar)
+[![MCP Docker Pulls](https://img.shields.io/docker/pulls/wantcat/trendradar-mcp?style=flat&labelColor=34495E&color=58D5FF&logo=docker&logoColor=white&label=MCP%20Pulls)](https://hub.docker.com/r/wantcat/trendradar-mcp)
+<!-- sync:core-badges:end -->
 
 </div>
 
+<!-- sync:lang-bar:start -->
 <div align="center">
 
-**English** | **[中文](README-ZH.md)**
+[简体中文](README-ZH.md) | [繁體中文](README-ZH-TW.md) | English | [한국어](README-KO.md) | [日本語](README-JA.md) | [Türkçe](README-TR.md) | [Русский](README-RU.md) | [Deutsch](README-DE.md)
 
 </div>
+<!-- sync:lang-bar:end -->
 
-> This project is designed to be lightweight and easy to deploy
+> [!NOTE]
+> **Fork of [sansan0/TrendRadar](https://github.com/sansan0/TrendRadar)** with CompleteTech LLC changes. Our changes: [compare with upstream](https://github.com/CT-Infrastructure/TrendRadar/compare/sansan0:master...master). The upstream README follows in English; the upstream license applies.
 
-<br>
+## CompleteTech Edition
 
-## English Edition — CT-Infrastructure
+This fork by CompleteTech LLC uses English for its default documentation, configuration, setup tools, and generated report interface. CompleteTech branding covers the configuration editor, the generated HTML reports and emails, and this README; the product name, commands, and configuration keys are unchanged. The CompleteTech names and logos are reserved brand assets, described in [BRAND_ASSETS.md](BRAND_ASSETS.md).
 
-This fork uses English for its default documentation, configuration, setup tools, and generated report interface. It is based on [sansan0/TrendRadar](https://github.com/sansan0/TrendRadar); upstream authorship, acknowledgments, and the [GPL-3.0 license](LICENSE) are retained.
+This fork is based on [sansan0/TrendRadar](https://github.com/sansan0/TrendRadar); upstream authorship, acknowledgments, and the [GPL-3.0 license](LICENSE) are retained.
 
 ### Run this edition
 
@@ -73,7 +92,7 @@ cd docker
 docker compose -f docker-compose-build.yml up -d --build
 ```
 
-Open `docs/index.html` for the visual configuration editor. English is the default for new browser sessions; you can still select Chinese in the editor. The default README and MCP guide are English; the original documentation is available as [Chinese README](README-ZH.md), [Chinese MCP guide](README-MCP-FAQ-ZH.md), and [Chinese Cherry Studio guide](README-Cherry-Studio-ZH.md).
+Run `npm ci` and `npm run dev` in the `editor/` directory to open the visual configuration editor locally. English is the default for new browser sessions; you can still select Chinese in the editor. The default README and MCP guide are English; the original documentation is available as [Chinese README](README-ZH.md), [Chinese MCP guide](README-MCP-FAQ-ZH.md), and [Chinese Cherry Studio guide](README-Cherry-Studio-ZH.md).
 
 ### Language and news content
 
@@ -83,16 +102,17 @@ Article text and historical data retain their source language. To translate matc
 
 Existing configurations are not overwritten automatically. Review the English defaults before copying them into an existing deployment. The detailed upstream guide and historical changelog follow; upstream screenshots may still show Chinese interfaces, and upstream prebuilt Docker images do not include this fork's changes.
 
+
 ## 📑 Quick Navigation
 
-> 💡 **Click the links below** to jump to the corresponding section. Start with "**Quick Start**" for deployment, see "**Configuration Guide**" for detailed customization
+Follow the [Quick Start](#-quick-start) for your first deployment. Use the [Configuration Guide](#configuration-guide) to choose sources, filters and delivery times.
 
 <div align="center">
 
 |   |   |   |
 |:---:|:---:|:---:|
 | [🚀 **Quick Start**](#-quick-start) | [AI Analysis](#-ai-analysis) | [⚙️ **Configuration Guide**](#configuration-guide) |
-| [Docker Deployment](#6-docker-deployment) / [Local Deploy](#local-deploy) | [MCP Clients](#-mcp-clients) | [📝 **Changelog**](#-changelog) |
+| [Docker Deployment](#6-docker-deployment) / [Local Deploy](#local-deploy) | [MCP Clients](#mcp-clients) / [FAQ](README-MCP-FAQ.md) | [📝 **Changelog**](#-changelog) |
 | [🎯 **Core Features**](#-core-features) | [💬 **Community**](#community) | [📚 **Related Projects**](#-related-projects) |
 
 </div>
@@ -172,21 +192,11 @@ After communication, the author indicated no concerns about server pressure, but
 
 ## 🪄 Sponsors
 
-> **[ApiSmart](https://www.apismart.ai/)** provides a unified AI model API with intelligent routing, automatic failover, and pay-as-you-go billing. Access multiple models through compatible interfaces for trend analysis, content generation, and automated workflows, simplifying AI integration.
-
-<a href="https://www.apismart.ai/"><img src="_image/banner-apismart.webp" alt="ApiSmart unified AI model API for text, images, and video, with intelligent routing and pay-as-you-go billing" width="100%"></a>
-
-<br>
-
-> **[DeepSider API](https://www.deepsiderapi.com/?utm_source=trendradar)** provides unified access to leading AI models, including GPT, Claude, Gemini, and DeepSeek, through a single API key. It uses official channels from major providers, with no account pools or reverse-engineered APIs. Pay-as-you-go billing and real-time usage monitoring make it easy to add AI to your automated workflows.
-
-<a href="https://www.deepsiderapi.com/?utm_source=trendradar"><img src="_image/banner-deepsider.webp" alt="DeepSider API: one API key connects leading AI models worldwide; official channels from major providers, with no account pools or reverse-engineered APIs" width="100%"></a>
-
-<br>
-
+<!-- sync:sponsors:start -->
 <p align="center">
 <a href="https://trendradar.sandev.cc/en/sponsors/">Interested in sponsoring? View sponsorship and partnership details</a>
 </p>
+<!-- sync:sponsors:end -->
 
 <br>
 
@@ -207,6 +217,7 @@ This contributes to the sustainable maintenance of the project and the growth of
 > **Friendly Reminder**:
 > This project is for open-source sharing, not a commercial product. Treat the author as a friend, not customer service, for better communication efficiency!
 
+<!-- sync:community-qr:start -->
 <div align="center">
 
 | Follow on WeChat | QQ Group |
@@ -214,38 +225,61 @@ This contributes to the sustainable maintenance of the project and the growth of
 | <img src="_image/weixin.png" width="500" title="Silicon-based Tea Room"/> | <img src="_image/qq-group.png" alt="TrendRadar QQ group QR code, group number 1007671021" width="150"/> |
 
 </div>
+<!-- sync:community-qr:end -->
 
 <br>
 
 <a name="-support-project"></a>
 
-### 🧩 Another tool by the author: SanFrame
+### 🧩 SanFrame by the creator of TrendRadar
 
-<table role="presentation">
-<tr>
-<td width="96" align="center">
-<a href="https://ocr.sandev.cc/en/"><img src="_image/sanframe-icon.webp" alt="SanFrame" width="72" height="72"></a>
-</td>
-<td align="left">
-<strong>A workspace for your clipboard and collected content</strong><br>
-Keep text, screenshots, and file references on your computer, organized with tags, groups, and search. Capture and annotate scrolling screenshots, extract text with offline OCR, and process PDFs in batches, or connect models to recognize tables and formulas.
-<br><br>
-Use the built-in assistant or connect an AI app through MCP to find material, save discussion notes, and group, tag, and pin records. You control what AI can access and change.
-<br><br>
-Transfer and sync content between Windows and macOS computers on your local network, with rules you choose. Exchange text, images, and files with the Android companion app. Free to use, with no account required.
-<br><br>
-<a href="https://ocr.sandev.cc/en/"><strong>Explore SanFrame →</strong></a>
-</td>
-</tr>
-</table>
+<!-- sync:sanframe:start -->
+<a href="https://ocr.sandev.cc/en/"><img src="_image/banner-sanframe.webp" alt="Visit SanFrame, a workspace for your clipboard and files" width="100%"></a>
+
+**Drag items together to group them.** Collect screenshots, copied text and files on your computer, then drop them into notes, boards or plans. Revisit linked images anytime and archive items in one click. AI assistance and device transfers are optional.
+
+**[Explore and download SanFrame →](https://ocr.sandev.cc/en/)** · Windows / macOS · All features free · No account required · [Zero telemetry](https://ocr.sandev.cc/en/privacy/)
+<!-- sync:sanframe:end -->
 
 <br>
 
 ## 📝 Changelog
 
->**📌 Check Latest Updates**: **[Original Repository Changelog](https://github.com/sansan0/TrendRadar?tab=readme-ov-file#-changelog)**:
+>**📌 Check Latest Updates**: **[Original Repository Changelog](https://github.com/sansan0/TrendRadar/blob/main/README.md#-changelog)**:
 - **Tip**: Check [Changelog] to understand specific [Features]
 
+
+### 2026/12/18 - v6.13.0
+
+- **The visual editor** now supports eight interface languages. Guided mode walks you through sources and filters. Pro mode lets you edit seven files with source and form views side by side. Preview reports, review changes or restore earlier settings before exporting.
+- **DeepSeek Flash** now defaults to `deepseek/deepseek-flash`. Existing configurations using `deepseek/deepseek-v4-flash` still work without changes.
+- **AI analysis** now uses LiteLLM 1.114.1 and handles temperature settings separately for the primary and fallback models. This release also fixes a Windows tokenizer checksum failure caused by line endings.
+- **Local configuration** now loads the project’s `.env` at startup and during `--doctor`. Existing environment variables take precedence. News queries no longer wait for the model library to load.
+
+### 2026/12/18 - mcp-v5.0.0
+
+> **Breaking change for remote HTTP clients.** The default HTTP bind address changed from `0.0.0.0` to `127.0.0.1` for the command line and both startup scripts (`start-http.bat` and `start-http.sh`). If you relied on the old default to connect from another machine, switch to an [HTTPS reverse proxy](#https-reverse-proxy) or an [SSH tunnel](#ssh-tunnel). Local and stdio clients need no changes.
+
+- **Remote authentication** is optional. Set `MCP_HTTP_TOKEN` to require a Bearer token on every request. An empty value disables authentication. Before exposing the HTTPS proxy, verify that a request without a token returns `401`.
+- **Docker Compose** now applies `MCP_PORT` only to the host. The container still listens on `3333`. Update both the Compose file and the MCP image to use token authentication.
+- **Client connections** now respect the command-line options passed to `trendradar-mcp`. The handshake reports the TrendRadar MCP version. The startup log lists FastMCP 4.2.10 separately.
+
+<details>
+<summary>👉 Click to expand: <strong>Historical Updates</strong></summary>
+
+### 2026/11/21 - v6.12.0
+
+- **New 3rd Data Source — Scheduled Web Search**: Beyond trending hotlists and RSS feeds, TrendRadar can now actively search the web on your schedule for specific topics (policies, company news, open-source releases, official announcements). Results appear in a dedicated Web Search section without being filtered out by `frequency_words.txt` or AI filtering
+- **Quality & Relevance Filtering Funnel**: Powered by DeepSeek Search API by default (with an extensible multi-provider architecture), filtering wide recalls by relevance score (`min_score`), site authority (`min_authority`), freshness window, per-topic display cap, and cross-day deduplication — plus optional `smart` mode to distill plain-language prompts into crisp search queries (cached daily)
+- **Full Pipeline & Visual Editor Integration**: Web Search integrates with all push channels (Feishu, DingTalk, WeWork, Telegram, Email, etc.), adds a dedicated "Web Search Topic Insights" section to AI analysis, supports per-period toggling in `timeline.yaml`, and adds visual editing for `web_search` and `search_queries.txt` in the web editor
+- **Modern Minimalist HTML Report & Rank Timeline Popover**: Redesigned every section into crisp neutral cards with unified outline SVG icons (zero emojis); hover or click any hotlist rank pill to view an inverted-Y rank-change sparkline chart and timestamp breakdown (including off-list gaps); added glassmorphic header metric tooltips, click-to-jump navigation, and a frosted floating dock with reading-progress ring and clickable shortcuts panel
+- **Email-Safe HTML Sanitization**: Automatically strips scripts, dead buttons, and interactive overlays before emailing (reducing email size by ~70%+ to stay safely below Gmail's 102KB clipping limit) while expanding every topic and section vertically
+
+### 2026/11/21 - mcp-v4.2.0
+
+- **4 New Web Search MCP Tools**: AI clients can query saved web search results (`get_latest_web_search`), search historical web findings (`search_web_history`), check web search status (`get_web_search_status`), and run on-demand live searches (`live_web_search`)
+- **DeepSeek Fetch for Article Reading**: `read_article` now supports DeepSeek Fetch to retrieve clean Markdown bodies directly from search results or news URLs
+- **Config Resource & Remote Sync**: Added the `config://search-queries` MCP resource and extended remote storage sync to cover `search/{date}.db`
 
 ### 2026/10/13 - v6.11.0
 
@@ -260,10 +294,6 @@ Transfer and sync content between Windows and macOS computers on your local netw
 - **Smart batch splitting**: Long messages auto-split per channel byte limits (Feishu 30KB, DingTalk 20KB, etc.), reads config from config.yaml
 - **Fixed channel detection**: ntfy no longer falsely reported as "configured" due to default server URL
 - **Code reuse**: Batch utilities now imported from trendradar core instead of duplicated
-
-
-<details>
-<summary>👉 Click to expand: <strong>Historical Updates</strong></summary>
 
 ### 2026/06/19 - v6.10.0
 
@@ -351,7 +381,7 @@ Transfer and sync content between Windows and macOS computers on your local netw
 - **New read_article tool**: Read a single article body via Jina AI Reader (Markdown format)
 - **New read_articles_batch tool**: Batch read multiple articles (up to 5, auto rate-limited)
 - **Recommended workflow**: `search_news(query="keyword", include_url=True)` → `read_article(url=...)` to read article body
-- **Docs update**: README-MCP-FAQ.md and README-MCP-FAQ-EN.md added Q19-Q20 for article reading
+- **Docs update**: README-MCP-FAQ-ZH.md and README-MCP-FAQ.md added Q19-Q20 for article reading
 
 
 ### 2026/01/23 - v5.4.0
@@ -485,7 +515,7 @@ This update refactors the push message structure into five distinct core section
   - Merged `find_similar_news` + `search_related_news_history` → `find_related_news`
   - Enhanced `get_trending_topics` - Added `auto_extract` mode for automatic trending extraction
   - Fixed miscellaneous bugs
-  - Updated README-MCP-FAQ.md documentation in both Chinese and English (Q1-Q18)
+  - Updated README-MCP-FAQ-ZH.md documentation in both Chinese and English (Q1-Q18)
 
 
 ### 2025/12/20 - v4.0.3
@@ -562,10 +592,10 @@ This update refactors the push message structure into five distinct core section
 
 **📖 Documentation Optimization**
 
-- Added [Report Configuration](#7-report-configuration) section: report-related parameter details
-- Added [Push Window Configuration](#8-push-window-configuration) section: push_window configuration tutorial
-- Added [Execution Frequency Configuration](#9-execution-frequency-configuration) section: Cron expression explanation and common examples
-- Added [Multi-Account Push Configuration](#10-multiple-account-push-configuration) section: multi-account push configuration details
+- Added [Report Configuration](#7-how-is-the-push-content-displayed) section: report-related parameter details
+- Added [Push Window Configuration](#8-when-will-i-receive-pushes) section: push_window configuration tutorial
+- Added [Execution Frequency Configuration](#9-how-often-does-it-run) section: Cron expression explanation and common examples
+- Added [Multi-Account Push Configuration](#10-push-to-multiple-groupsdevices) section: multi-account push configuration details
 - Optimized all configuration sections: Unified "Configuration Location" instructions
 - Simplified Quick Start configuration: Three core files at a glance
 - Optimized [Docker Deployment](#6-docker-deployment) section: Added image description, recommended git clone deployment, reorganized deployment methods
@@ -705,7 +735,7 @@ This update refactors the push message structure into five distinct core section
 
 - Fixed email sending SSL/TLS port configuration logic error
 - Optimized email service providers (QQ/163/126) to default use port 465 (SSL)
-- **Added Docker environment variable support**: Core config items (`enable_crawler`, `report_mode`, `push_window`, etc.) support override via environment variables, solving config file modification issues for NAS users (see [🐳 Docker Deployment](#-docker-deployment) chapter)
+- **Added Docker environment variable support**: Core config items (`enable_crawler`, `report_mode`, `push_window`, etc.) support override via environment variables, solving config file modification issues for NAS users (see [🐳 Docker Deployment](#6-docker-deployment) chapter)
 
 
 ### 2025/10/26 - mcp-v1.0.1
@@ -920,7 +950,7 @@ WeWork and Telegram push messages have length limits, I adopted splitting messag
 ### 2025/06/21 - v1.2.1
 
 Before this version, not only main.py needs copy replacement, crawler.yml also needs you to copy replacement
-https://github.com/CT-Infrastructure/TrendRadar/blob/master/.github/workflows/crawler.yml
+https://github.com/sansan0/TrendRadar/blob/master/.github/workflows/crawler.yml
 
 
 ### 2025/06/19 - v1.2.0
@@ -988,6 +1018,8 @@ frequency_words.txt file added **required word** feature, using + sign
 
 ## ✨ Core Features
 
+[RSS feeds](#rss-feed-support-v450-new) · [Web search](#web-search-support-v6120-new) · [AI filtering](#ai-smart-news-filtering-v650-new) · [Translation](#ai-multi-language-translation-v520-new) · [AI analysis](#ai-analysis-push-v500-new) · [MCP clients](#mcp-clients)
+
 ### **Multi-Platform Trending News Aggregation**
 
 - Zhihu (知乎)
@@ -1017,11 +1049,25 @@ Supports RSS/Atom feed crawling, keyword-based grouping and statistics (consiste
 
 > 💡 RSS uses the same `frequency_words.txt` for keyword filtering as trending
 
+### **Web Search Support** (v6.12.0 New)
+
+As TrendRadar's **third data source** alongside hotlists and RSS feeds, Web Search works like a personal research assistant that checks the open web on schedule for specific topics you care about (regulations, company updates, open-source releases, official announcements):
+
+- **Dedicated Display, Never Over-Filtered**: Because you explicitly choose each search topic, results appear in their own "Web Search" section and **bypass `frequency_words.txt` and AI filtering**
+- **Simple Blank-Line Syntax**: Write topics in `config/search_queries.txt` separated by a blank line; supports handy modifiers like `site:gov.cn` (restrict to official sites), `-site:` (block domains), `!word` (exclude words), `@N` (item cap), and `~Nd` (freshness window)
+- **Built-In Quality Funnel**: Fetches wide results and narrows them down by relevance score (`min_score`), site authority (`min_authority`), per-topic count cap (`max_items_per_topic`), and cross-day deduplication
+- **Plain-Language Smart Queries**: Set `query_mode: "smart"` to write natural-language prompts — AI distills them into crisp search queries and caches them daily to avoid extra calls
+- **Independent Scheduling & AI Synthesis**: Toggle `search` per time period in `timeline.yaml`, automatically include findings in AI analysis ("Web Search Topic Insights"), or run TrendRadar in **Web-Search-only mode**
+
+> 💡 For step-by-step setup, see [Configuration Guide - Let TrendRadar search the web on a schedule](#13-let-trendradar-search-the-web-on-a-schedule)
+
 ### **Visual Configuration Editor**
 
-A web-based graphical configuration interface — no need to manually edit YAML files. Complete all configuration changes and exports through simple forms.
+In Guided mode, try changing one news source or keyword and copy the corresponding file into your project. Return to the same browser to resume that step. Open **Changes & restore** to compare your edits with the bundled defaults.
 
-Switch between Chinese and English and use English configuration templates to set application options, keywords, and schedules in your preferred language.
+Pro mode lets you edit all seven files side by side, including the main settings, timeline, keyword rules, search topics and three AI text files. Select a field or text section in the source to locate its form control. Edits in the form update the source.
+
+The interface supports Simplified Chinese, Traditional Chinese, English, German, Japanese, Korean, Russian and Turkish. Configuration templates are available in Chinese and English.
 
 👉 **Try it online**: [https://sansan0.github.io/TrendRadar/](https://sansan0.github.io/TrendRadar/)
 
@@ -1042,17 +1088,17 @@ Switch between Chinese and English and use English configuration templates to se
 > - Want complete ranking trends → Use `current`
 > - Need daily summary reports → Use `daily`
 >
-> For detailed comparison and configuration, see [Configuration Guide - Push Mode Details](#3-push-mode-details)
+> For detailed comparison and configuration, see [Configuration Guide - Push Mode Details](#3-which-push-mode-should-i-choose)
 
 **Additional Features** (Optional):
 
 | Feature | Description | Default |
 |---------|-------------|---------|
-| **Scheduling System** | Per-day-of-week scheduling: assign different time periods, push modes, and AI analysis strategies to each day (Mon–Sun). **Each period can independently set its filter method (keyword/AI) and interest focus**, enabling different content at different times. 5 built-in presets (always_on / morning_evening / office_hours / night_owl / custom), or define your own. Supports weekday vs weekend differentiation, cross-midnight periods, per-period once-only dedup, and overlap conflict detection (v6.0.0 + v6.5.0) | morning_evening |
-| **Content Order Configuration** | Use `display.region_order` to adjust display order of all regions (hotlist, new items, RSS, standalone, AI analysis); use `display.regions` to toggle each region on/off (v5.2.0) | See config |
+| **Scheduling System** | Per-day-of-week scheduling: assign different time periods, push modes, web search switches, and AI analysis strategies to each day (Mon–Sun). **Each period can independently set its filter method (keyword/AI) and interest focus**, enabling different content at different times. 5 built-in presets (always_on / morning_evening / office_hours / night_owl / custom), or define your own. Supports weekday vs weekend differentiation, cross-midnight periods, per-period once-only dedup, and overlap conflict detection (v6.0.0 + v6.5.0 + v6.12.0) | morning_evening |
+| **Content Order Configuration** | Use `display.region_order` to adjust display order of all regions (hotlist, RSS, web search, new items, standalone, AI analysis); use `display.regions` to toggle each region on/off (v5.2.0 + v6.12.0) | See config |
 | **Display Mode Switch** | `keyword`=group by keyword, `platform`=group by platform (v4.6.0 new) | keyword |
 
-> 💡 For detailed configuration, see [Configuration Guide - Report Configuration](#7-report-configuration) and [Configuration Guide - Scheduling System](#8-when-will-i-receive-pushes)
+> 💡 For detailed configuration, see [Configuration Guide - Report Configuration](#7-how-is-the-push-content-displayed) and [Configuration Guide - Scheduling System](#8-when-will-i-receive-pushes)
 
 ### **Precise Content Filtering**
 
@@ -1082,7 +1128,7 @@ Describe your interests in natural language and let AI automatically classify ne
 filter:
   method: ai          # keyword (default) | ai
 ai_filter:
-  min_score: 6         # Minimum push score threshold (1-10)
+  min_score: 0.7       # Minimum score for delivery (0.0–1.0)
 ```
 
 > 💡 AI filtering shares model config with AI analysis/translation — just configure `ai.api_key` once
@@ -1097,19 +1143,21 @@ Real-time tracking of news popularity changes helps you understand not just "wha
 - **Continuity Analysis**: Distinguishes between one-time hot topics and continuously developing news
 - **Cross-Platform Comparison**: Same news across different platforms, showing media attention differences
 
-> 💡 Push format reference: [Configuration Guide - Push Format Reference](#5-push-format-reference)
+> 💡 Push format reference: [Configuration Guide - Push Format Reference](#5-what-will-the-messages-look-like)
 
 ### **Personalized Trending Algorithm**
 
 No longer controlled by platform algorithms, TrendRadar reorganizes all trending searches
 
-> 💡 Weight adjustment guide: [Configuration Guide - Advanced Configuration](#4-advanced-configuration---hotspot-weight-adjustment)
+> 💡 Weight adjustment guide: [Configuration Guide - Advanced Configuration](#4-how-to-adjust-hotness-algorithm)
 
 ### **Multi-Channel Multi-Account Push**
 
-Supports **WeWork** (+ WeChat push solution), **Feishu**, **DingTalk**, **Telegram**, **Email**, **ntfy**, **Bark**, **Slack**, **Generic Webhook** (connect to Discord, IFTTT, or any platform) — messages delivered directly to phone and email.
+Receive briefings through [WeWork](https://work.weixin.qq.com/), [Feishu](https://www.feishu.cn/), [DingTalk](#dingtalk), [Telegram](https://telegram.org/), [email](#email), [ntfy](https://github.com/binwiederhier/ntfy), [Bark](https://github.com/Finb/Bark) or [Slack](https://slack.com/).
 
-> 💡 For detailed configuration, see [Configuration Guide - Multi-Account Push Configuration](#10-multiple-account-push-configuration)
+You can also use a WeWork app to reach a personal [WeChat](https://weixin.qq.com/) account. Use a [generic webhook](#generic-webhook) for Discord, IFTTT and other platforms.
+
+> 💡 For detailed configuration, see [Configuration Guide - Multi-Account Push Configuration](#10-push-to-multiple-groupsdevices)
 
 ### **AI Multi-Language Translation** (v5.2.0 New)
 
@@ -1136,18 +1184,18 @@ ai_translation:
 
 > ⚠️ Some international media content may involve sensitive topics that AI models might refuse to translate. Please filter subscription sources based on your actual needs
 
-### **HTML Report Browser Enhancement** (v6.6.0 New)
+### **HTML Report Browser Enhancement & Email Compatibility** (v6.6.0 New · v6.12.0 Overhaul)
 
-Open the pushed HTML report in a browser to unlock an enhanced experience (email clients are unaffected):
+Open the generated HTML report in a browser for a calm minimalist layout and rich micro-interactions (while emails receive a dedicated clean edition):
 
-- **Widescreen Mode**: Auto-switches to 1200px wide layout on desktop, making full use of screen space
-- **Tab Navigation**: Both keyword groups and standalone sections support Tab switching — no more endless scrolling
-- **Dark Mode**: One-click dark theme toggle with automatic preference persistence
-- **Live Search**: Press `/` to open the search box and instantly filter news titles
-- **One-Click Copy**: Hover over a news number to copy the title and link
-- **Keyboard Shortcuts**: `W` widescreen, `D` dark mode, `/` search, `?` view all shortcuts
+- **Unified Minimalist Design & Zero Emojis**: Clean hairline-bordered white cards with subtle semantic badges across Hotlist, RSS, Web Search, Standalone, New Items, and AI Analysis in both light and dark modes
+- **Rank-Change Sparkline & Timestamp Popover**: Hover or click any hotlist rank pill to inspect its inverted-Y rank history chart and per-timestamp changes (including off-list gaps)
+- **Header Metric Tooltips & Click-to-Jump**: Hover top-bar stats for breakdowns across all three data sources and click to jump directly to any section
+- **Widescreen & Segmented Section Navigation**: Auto-switches to 1200px wide layout on desktop with smooth sliding section switcher and per-group tabs
+- **Fast Reading & One-Click Copy**: Press `/` to filter titles and snippets live; copy items from hotlist numbers, RSS cards, search query chips, or AI insight blocks; frosted floating dock includes a live reading-progress ring and clickable shortcuts panel (`W`, `D`, `/`, `?`)
+- **Email-Safe Sanitization**: Automatically strips scripts, interactive controls, and overlays before sending emails (~70%+ smaller, well below Gmail's 102KB clipping limit) while expanding all topics vertically
 
-> 💡 All enhancements are built on progressive enhancement — email clients still show the original 600px layout with zero regression
+> 💡 Local browser reports keep full interactivity while email pushes stay lightweight and clean with zero broken buttons
 
 ### **Flexible Storage Architecture (v4.0.0 Major Update)**
 
@@ -1156,20 +1204,22 @@ Open the pushed HTML report in a browser to unlock an enhanced experience (email
 - **Local SQLite**: Traditional SQLite database, stable and efficient (Docker/local deployment)
 - **Auto Selection**: Auto-selects appropriate backend based on runtime environment
 
-> 💡 For storage configuration details, see [Configuration Details - Storage Configuration](#11-storage-configuration-v400-new)
+> 💡 For storage configuration details, see [Configuration Details - Storage Configuration](#11-where-is-the-data-saved)
 
 ### **Multi-Platform Deployment**
-- **GitHub Actions**: Cloud automated operations (7-day check-in cycle + remote cloud storage)
-- **Docker Deployment**: Supports multi-architecture containerized operation
-- **Local Running**: Python environment direct execution
 
+- [GitHub Actions](#-quick-start) runs on a schedule and uses remote cloud storage. Check in every seven days to keep it running.
+- [Docker](#6-docker-deployment) supports multiple CPU architectures and stores data locally.
+- [Run locally](#local-deploy) with Python on Windows, macOS or Linux.
+
+To read reports online, publish the generated pages to [GitHub Pages](#web-deployment) or [Cloudflare Pages](#cloudflare-deploy).
 
 ### **AI Analysis Push (v5.0.0 New)**
 
 Use AI models to deeply analyze push content, automatically generate trending insights report
 
 - **Smart Analysis**: Automatically analyze trending topics, keyword popularity, cross-platform correlation, potential impact
-- **Multi Provider**: Built on LiteLLM unified interface, supports 100+ AI providers (DeepSeek, OpenAI, Gemini, Anthropic, local Ollama, etc.), with automatic fallback model switching
+- **Multiple providers** via LiteLLM, including DeepSeek, OpenAI, Gemini and local Ollama. Backup models are tried in order.
 - **Independent Analysis Mode**: AI analysis scope can differ from push content — push only new items (less noise), while AI analyzes the full day's news (complete trend picture)
 - **Flexible Push**: Choose original content only, AI analysis only, or both
 - **Custom Prompts**: Customize analysis perspective via `config/ai_analysis_prompt.txt`
@@ -1185,11 +1235,11 @@ Provide complete trending display for specified platforms, unaffected by keyword
 - **AI Deep Analysis**: Independently enable AI trend analysis on full hotlists, without displaying in push
 - **Flexible Configuration**: Support configuring display platforms, RSS sources, max count
 
-> 💡 Detailed configuration tutorial: [Report Configuration - Independent Display](#7-report-configuration)
+> 💡 Detailed configuration tutorial: [Report Configuration - Independent Display](#7-how-is-the-push-content-displayed)
 
 ### **AI Smart Analysis (v3.0.0 New)**
 
-AI conversational analysis system based on MCP (Model Context Protocol), enabling deep data mining with natural language.
+Use an MCP client to query news and analyze trends. If your data lives on another computer or a VPS, connect via [HTTPS with a Bearer token](#https-reverse-proxy) or an [SSH tunnel](#ssh-tunnel) without exposing port 3333 to the public internet.
 
 > **💡 Usage Tip**: AI features require local news data support
 > - Project includes test data for immediate feature experience
@@ -1203,7 +1253,7 @@ After running, the `index.html` generated in the root directory is the complete 
 
 > **Deployment**: Click **Use this template** to create your repository, then deploy to Cloudflare Pages or GitHub Pages.
 >
-> **💡 Tip**: Enable GitHub Pages for an online URL. Go to Settings → Pages to enable. [Preview Effect](https://sansan0.github.io/TrendRadar/)
+> **💡 Tip**: Enable GitHub Pages under Settings → Pages to get a public URL.
 >
 > ⚠️ The GitHub Actions auto-storage feature has been discontinued (this approach caused excessive load on GitHub servers, affecting platform stability).
 
@@ -1294,7 +1344,7 @@ Transform from "algorithm recommendation captivity" to "actively getting the inf
    **2. Clone and run**
 
    ```bash
-   git clone https://github.com/CT-Infrastructure/TrendRadar.git
+   git clone https://github.com/sansan0/TrendRadar.git
    cd TrendRadar
    uv sync          # Automatically installs Python and project dependencies
    uv run python -m trendradar
@@ -1305,6 +1355,8 @@ Transform from "algorithm recommendation captivity" to "actively getting the inf
    > - Windows users can also double-click `setup-windows.bat` (or `setup-windows-en.bat`) for one-click setup
    > - Mac users can use `bash setup-mac.sh`
    > - Before running, edit `config/config.yaml` to set up push channels and other settings, refer to the basic configuration flow below
+
+<a id="github-actions"></a>
 
 ### 1️⃣ Step 1: Get project code
 
@@ -1337,6 +1389,8 @@ Transform from "algorithm recommendation captivity" to "actively getting the inf
 
    <br>
 
+<a id="wework"></a>
+
 <details>
 <summary> <strong>👉 Click to expand: WeWork Bot</strong> (Simplest and fastest configuration)</summary>
 <br>
@@ -1357,6 +1411,8 @@ Transform from "algorithm recommendation captivity" to "actively getting the inf
 
 #### PC Setup Process Similar
 </details>
+
+<a id="personal-wechat"></a>
 
 <details>
 <summary> <strong>👉 Click to expand: Personal WeChat Push</strong> (Based on WeWork app, push to personal WeChat)</summary>
@@ -1388,6 +1444,8 @@ Transform from "algorithm recommendation captivity" to "actively getting the inf
 - Plain text format will automatically remove all markdown syntax (bold, links, etc.)
 
 </details>
+
+<a id="feishu"></a>
 
 <details>
 <summary> <strong>👉 Click to expand: Feishu Bot</strong> (Message display is relatively friendly)</summary>
@@ -1435,6 +1493,8 @@ Transform from "algorithm recommendation captivity" to "actively getting the inf
 
 </details>
 
+<a id="dingtalk"></a>
+
 <details>
 <summary> <strong>👉 Click to expand: DingTalk Bot</strong></summary>
 <br>
@@ -1464,6 +1524,8 @@ Transform from "algorithm recommendation captivity" to "actively getting the inf
 
 **Note**: Mobile can only receive messages, cannot create new bots.
 </details>
+
+<a id="telegram"></a>
 
 <details>
 <summary> <strong>👉 Click to expand: Telegram Bot</strong></summary>
@@ -1504,6 +1566,8 @@ Transform from "algorithm recommendation captivity" to "actively getting the inf
    - `TELEGRAM_CHAT_ID`: Fill in Chat ID from step 2
 </details>
 
+<a id="email"></a>
+
 <details>
 <summary> <strong>👉 Click to expand: Email Push</strong> (Supports all mainstream email providers)</summary>
 <br>
@@ -1539,7 +1603,13 @@ Transform from "algorithm recommendation captivity" to "actively getting the inf
 - **Name**: `EMAIL_SMTP_PORT` (Optional, please copy and paste this name)
 - **Secret (Value)**: SMTP port (leave empty for auto-detection)
 
-**Note**: Email push requires at least **3 required** Secrets (EMAIL_FROM, EMAIL_PASSWORD, EMAIL_TO), the last two are optional
+- **Name**: `EMAIL_SMTP_USERNAME` (Optional, please copy and paste this name)
+- **Secret (Value)**: SMTP login username. Defaults to `EMAIL_FROM` and leaves the sender address unchanged.
+
+- **Name**: `EMAIL_REPLY_TO` (Optional, please copy and paste this name)
+- **Secret (Value)**: Address used when recipients reply (leave empty to omit Reply-To)
+
+Email notifications require **three secrets** (`EMAIL_FROM`, `EMAIL_PASSWORD`, and `EMAIL_TO`). All other email settings are optional.
 
 <br>
 
@@ -1564,8 +1634,8 @@ Transform from "algorithm recommendation captivity" to "actively getting the inf
 > **Auto-detect**: When using above emails, no need to manually configure `EMAIL_SMTP_SERVER` and `EMAIL_SMTP_PORT`, system auto-detects.
 >
 > **Feedback Notice**:
-> - If you successfully test with **other email providers**, please open an [Issue](https://github.com/CT-Infrastructure/TrendRadar/issues) to let us know, we'll add to support list
-> - If above email configurations are incorrect or unusable, please also open an [Issue](https://github.com/CT-Infrastructure/TrendRadar/issues) for feedback to help improve the project
+> - If you successfully test with **other email providers**, please open an [Issue](https://github.com/sansan0/TrendRadar/issues) to let us know, we'll add to support list
+> - If above email configurations are incorrect or unusable, please also open an [Issue](https://github.com/sansan0/TrendRadar/issues) for feedback to help improve the project
 >
 > **Special Thanks**:
 > - Thanks to [@DYZYD](https://github.com/DYZYD) for contributing 189 Mail (189.cn) configuration and completing self-send-receive testing ([#291](https://github.com/sansan0/TrendRadar/issues/291))
@@ -1597,12 +1667,16 @@ Transform from "algorithm recommendation captivity" to "actively getting the inf
 If auto-detect fails, manually configure SMTP:
 - `EMAIL_SMTP_SERVER`: Like smtp.gmail.com
 - `EMAIL_SMTP_PORT`: Like 587 (TLS) or 465 (SSL)
+
+Set `EMAIL_SMTP_USERNAME` if your login differs from the sender address. Use `EMAIL_REPLY_TO` to direct replies to another mailbox. In `config.yaml`, the corresponding fields are `smtp_username` and `reply_to` under `notification.channels.email`.
 <br>
 
 **Multiple Recipients (note: English comma separator)**:
 - EMAIL_TO="user1@example.com,user2@example.com,user3@example.com"
 
 </details>
+
+<a id="ntfy"></a>
 
 <details>
 <summary> <strong>👉 Click to expand: ntfy Push</strong> (Open-source, free, self-hostable)</summary>
@@ -1723,6 +1797,8 @@ If you choose a random, sufficiently long name (like `trendradar-zs-8492-news`),
 
 </details>
 
+<a id="bark"></a>
+
 <details>
 <summary>👉 Click to expand: <strong>Bark Push</strong> (iOS exclusive, clean & efficient)</summary>
 <br>
@@ -1780,6 +1856,8 @@ BARK_URL: http://your-server-ip:8080/your_device_key
 - [Bark Server Self-Hosting Tutorial](https://github.com/Finb/bark-server)
 
 </details>
+
+<a id="slack"></a>
 
 <details>
 <summary>👉 Click to expand: <strong>Slack Push</strong></summary>
@@ -1850,7 +1928,7 @@ Slack is a team collaboration tool, Incoming Webhooks can push messages to Slack
 3. **Configure to TrendRadar**:
    - **GitHub Actions**: Add URL to GitHub Secrets as `SLACK_WEBHOOK_URL`
    - **Local Testing**: Fill URL in `config/config.yaml` `slack_webhook_url` field
-   - **Docker Deployment**: Add URL to `docker/.env` file as `SLACK_WEBHOOK_URL` variable
+   - **Docker Deployment**: Pass the URL as `SLACK_WEBHOOK_URL` in the Compose environment
 
 ---
 
@@ -1878,6 +1956,8 @@ Slack is a team collaboration tool, Incoming Webhooks can push messages to Slack
 - [Slack API App Management](https://api.slack.com/apps)
 
 </details>
+
+<a id="generic-webhook"></a>
 
 <details>
 <summary>👉 Click to expand: <strong>Generic Webhook Push</strong> (Supports Discord, Matrix, IFTTT, etc.)</summary>
@@ -1924,14 +2004,22 @@ Templates support two placeholders:
 - `{content}` - Message content
 
 **Template Examples**:
+
+Default format (used when empty)
+
 ```json
-# Default format (used when empty)
 {"title": "{title}", "content": "{content}"}
+```
 
-# Discord format
+Discord format
+
+```json
 {"content": "{content}"}
+```
 
-# Custom format
+Custom format
+
+```json
 {"text": "{content}", "username": "TrendRadar"}
 ```
 
@@ -1998,6 +2086,8 @@ Templates support two placeholders:
 
    **v4.0.0 Important Change**: Introduced the "Activity Detection" mechanism; GitHub Actions need periodic check-ins to maintain operation.
 
+   > ⚠️ [Check In](.github/workflows/clean-crawler.yml) also deletes other workflow runs in this repository. Save any logs or artifacts you need before starting it. If **Get Hot News** was disabled after expiry, re-enable it in Actions after checking in.
+
    - **Running Cycle**: Valid for **7 days**—service will automatically suspend when countdown ends.
    - **Renewal Method**: Manually trigger the "Check In" workflow on the Actions page to reset the 7-day validity period.
    - **Operation Path**: `Actions` → `Check In` → `Run workflow`
@@ -2053,7 +2143,7 @@ Templates support two placeholders:
    |------|----------------------------|
    | `S3_REGION` | Region (default `auto`, some providers may require specification) |
 
-   > 💡 **More storage configuration options**: See [Storage Configuration Details](#11-storage-configuration-v400-new)
+   > 💡 **More storage configuration options**: See [Storage Configuration Details](#11-where-is-the-data-saved)
 
    <br>
 
@@ -2073,10 +2163,7 @@ Templates support two placeholders:
 
    This is a core feature of v5.0.0, letting AI summarize and analyze news for you. Highly recommended.
 
-   **Configuration Method:**
-   Add the following to GitHub Secrets (or `.env` / `config.yaml`):
-   - `AI_API_KEY`: Your API Key (Supports DeepSeek, OpenAI, etc.)
-   - `AI_PROVIDER`: Provider name (e.g., `deepseek`, `openai`)
+   Set `AI_API_KEY` in GitHub Secrets. For direct DeepSeek access, keep the default `ai.model` value of `deepseek/deepseek-flash` in `config/config.yaml`. To override it, set `AI_MODEL` to `provider/model`.
 
    That's it! No complex deployment needed. You'll see the smart analysis report in the next push.
 
@@ -2537,8 +2624,6 @@ BYD
 
 </details>
 
-<a id="3-push-mode-details"></a>
-
 ### 3. Which push mode should I choose?
 
 <details>
@@ -2599,8 +2684,6 @@ Assume you monitor "Apple" keyword, execute once per hour:
 
 </details>
 
-<a id="4-advanced-configuration---hotspot-weight-adjustment"></a>
-
 ### 4. How to adjust hotness algorithm?
 
 <details>
@@ -2649,8 +2732,6 @@ advanced:
 Core idea: Users pursuing speed and timeliness increase ranking weight, users pursuing depth and stability increase frequency weight.
 
 </details>
-
-<a id="5-push-format-reference"></a>
 
 ### 5. What will the messages look like?
 
@@ -2712,8 +2793,6 @@ Updated: 2025-01-15 12:30:15
 </details>
 
 
-<a id="-docker-deployment"></a>
-
 ### 6. Docker Deployment
 
 <details>
@@ -2741,7 +2820,7 @@ TrendRadar provides two independent Docker images, deploy according to your need
 
    ```bash
    # Clone project to local
-   git clone https://github.com/CT-Infrastructure/TrendRadar.git
+   git clone https://github.com/sansan0/TrendRadar.git
    cd TrendRadar
    ```
 
@@ -2781,13 +2860,13 @@ current directory/
    | `config/ai_interests.txt` | **AI interest filtering** | Medium | Define rules for AI to auto-filter news based on interests |
    | `config/ai_filter/` | **AI filter prompts** | Low | Internal prompts for AI filter module (usually no need to modify) |
    | `config/custom/` | **User custom extensions** | As needed | `custom/ai/` for custom AI prompts, `custom/keyword/` for custom keyword files |
-   | `docker/.env` | **Sensitive info + Docker-specific config** | Low | Webhook URLs, API Keys, S3 credentials, scheduled tasks, **not tracked by git** |
+   | `docker/.env` | **Compose defaults** | Low | This file is tracked by Git. Keep real credentials out of commits. |
 
    > 💡 **Division Guidelines**:
    > - **Feature behavior** → Edit `config.yaml` (e.g., enable/disable platforms, adjust push mode)
    > - **Content of interest** → Edit `frequency_words.txt` (e.g., add new keywords to follow)
    > - **AI output style** → Edit `ai_analysis_prompt.txt` or `ai_translation_prompt.txt`
-   > - **Keys & credentials** → Edit `docker/.env` (API Keys, Webhook URLs, and other sensitive info go here)
+   > - **Keys & credentials** → Set environment variables on the host or use an ignored `docker/.env.local`. From `docker/`, include `--env-file .env.local` on each Compose invocation, e.g. `docker compose --env-file .env.local up -d`.
    > - **Custom extensions** → Use `config/custom/` directory to avoid default configs being overwritten by upgrades
 
    **⚙️ Environment Variable Override Mechanism (v3.0.5+)**
@@ -2800,13 +2879,14 @@ current directory/
    | `FEISHU_WEBHOOK_URL` | `notification.channels.feishu.webhook_url` | `https://...` | Feishu Webhook (multi-account use `;` separator) |
    | `AI_ANALYSIS_ENABLED` | `ai_analysis.enabled` | `true` / `false` | Enable AI analysis (v5.0.0 new) |
    | `AI_API_KEY` | `ai.api_key` | `sk-xxx...` | AI API Key (shared by ai_analysis and ai_translation) |
-   | `AI_PROVIDER` | `ai.provider` | `deepseek` / `openai` / `gemini` | AI provider (v5.0.0 new) |
+   | `AI_MODEL` | `ai.model` | `deepseek/deepseek-flash` | Model identifier |
+   | `AI_API_BASE` | `ai.api_base` | `https://example.com/v1` | Custom API endpoint. Leave blank for direct DeepSeek access |
    | `S3_*` | `storage.remote.*` | - | Remote storage config (5 params) |
 
    **Config Priority**: Environment Variables > config.yaml
 
    **Usage Method**:
-   - Modify `.env` file, uncomment and fill in needed configs
+   - Set variables in your local environment file or shell
    - Or add directly in NAS/Synology Docker management interface's "Environment Variables"
    - Restart container to take effect: `docker compose up -d`
 
@@ -2863,7 +2943,7 @@ If you need custom code modifications or build your own image:
 
 ```bash
 # Clone project
-git clone https://github.com/CT-Infrastructure/TrendRadar.git
+git clone https://github.com/sansan0/TrendRadar.git
 cd TrendRadar
 
 # Modify config files
@@ -2970,14 +3050,13 @@ Generated reports and data are saved in `./output` directory by default. Data pe
 
 **📊 Web Report Access Paths**:
 
-TrendRadar saves timestamped HTML reports and updates these entry points:
+TrendRadar generates daily summary HTML reports to two locations simultaneously:
 
 | File Location | Access Method | Use Case |
 |--------------|---------------|----------|
 | `output/index.html` | Direct host access | **Docker Deployment** (via Volume mount, visible on host) |
 | `index.html` | Root directory access | **GitHub Pages** (repository root, auto-detected by Pages) |
-| `output/html/latest/{mode}.html` | Latest report for a mode | `daily`, `current`, or `incremental`, after that mode has run |
-| `output/html/YYYY-MM-DD/HH-MM.html` | Historical reports | All environments (archived by date and time) |
+| `output/html/YYYY-MM-DD/当日汇总.html` | Historical reports | All environments (archived by date) |
 
 **Local Access Examples**:
 ```bash
@@ -2994,7 +3073,7 @@ start ./output/index.html            # Windows
 xdg-open ./output/index.html         # Linux
 
 # Method 3: Access historical archives
-open ./output/html/2025-01-15/09-30.html  # Replace with an existing snapshot
+open ./output/html/2025-xx-xx/当日汇总.html
 ```
 
 **Why two index.html files?**
@@ -3052,7 +3131,7 @@ Use docker compose to start both news push and MCP services:
 
 ```bash
 # Clone project (Recommended)
-git clone https://github.com/CT-Infrastructure/TrendRadar.git
+git clone https://github.com/sansan0/TrendRadar.git
 cd TrendRadar/docker
 docker compose up -d
 
@@ -3082,15 +3161,23 @@ docker run -d --name trendradar-mcp `
 
 > ⚠️ **Note**: Ensure `config/` and `output/` folders exist in current directory with config files and news data before running.
 
+**Remote MCP access and authentication (mcp-v5.0.0 and later)**
+
+Compose publishes container port `3333` on `127.0.0.1:3333` by default. `MCP_PORT` changes only the host port. When Nginx runs on the host, keep `MCP_HOST=127.0.0.1` and expose only HTTPS.
+
+Set `MCP_HTTP_TOKEN` to a random secret in the Compose environment, then run `docker compose up -d --force-recreate trendradar-mcp`. For standalone containers, pass `-e MCP_HTTP_TOKEN` to `docker run` to inherit it from the host. An empty value disables authentication. When enabled, clients must send `Authorization: Bearer <token>` with every request. Keep tokens out of URLs and source control. See the [Nginx and SSH tunnel examples](#https-reverse-proxy) and the [official MCP remote access guide](https://trendradar.sandev.cc/en/docs/mcp-remote/).
+
 **Verify Service**:
 
 ```bash
-# Check MCP service health
-curl http://127.0.0.1:3333/mcp
+# With authentication enabled, verify this returns 401 before exposing the HTTPS proxy
+curl -i --max-time 5 http://127.0.0.1:3333/mcp
 
 # View MCP service logs
 docker logs -f trendradar-mcp
 ```
+
+To connect to MCP on a VPS, follow the steps for an [HTTPS reverse proxy](#https-reverse-proxy) or an [SSH tunnel](#ssh-tunnel).
 
 **Configure in AI Clients**:
 
@@ -3101,7 +3188,7 @@ After MCP service starts, configure based on your client:
 - Type: `streamableHttp`
 - URL: `http://127.0.0.1:3333/mcp`
 
-**Claude Desktop / Cline** (JSON config):
+**Example JSON for clients that support `streamableHttp`**
 ```json
 {
   "mcpServers": {
@@ -3113,11 +3200,9 @@ After MCP service starts, configure based on your client:
 }
 ```
 
-> 💡 **Tip**: MCP service only listens on local port (127.0.0.1) for security. For remote access, configure reverse proxy and authentication yourself.
+> These local client examples assume authentication is disabled. If enabled, configure the Bearer token or a custom Authorization header in the client.
 
 </details>
-
-<a id="7-report-configuration"></a>
 
 ### 7. How is the push content displayed?
 
@@ -3148,7 +3233,7 @@ display:
 
 | Config Item | Type | Default | Description |
 |------------|------|---------|-------------|
-| `mode` | string | `daily` | Push mode, options: `daily`/`incremental`/`current`, see [Push Mode Details](#3-push-mode-details) |
+| `mode` | string | `daily` | Push mode, options: `daily`/`incremental`/`current`, see [Push Mode Details](#3-which-push-mode-should-i-choose) |
 | `display_mode` | string | `keyword` | Display mode, options: `keyword`/`platform`, see below |
 | `rank_threshold` | int | `5` | Ranking highlight threshold, news with rank ≤ this value will be displayed in bold |
 | `sort_by_position_first` | bool | `false` | Sorting priority: `false`=sort by news count, `true`=sort by config position |
@@ -3278,8 +3363,6 @@ Hacker News (5 items):
 
 </details>
 
-<a id="8-push-window-configuration"></a>
-
 ### 8. When will I receive pushes?
 
 <details>
@@ -3327,8 +3410,6 @@ If none of the preset templates fit your needs, edit the `custom` section at the
 
 </details>
 
-<a id="9-execution-frequency-configuration"></a>
-
 ### 9. How often does it run?
 
 <details>
@@ -3375,8 +3456,6 @@ GitHub Actions uses a time format called "Cron". You don't need to understand it
 4. Click the green **Commit changes** button to save.
 
 </details>
-
-<a id="10-multiple-account-push-configuration"></a>
 
 ### 10. Push to multiple groups/devices
 
@@ -3434,8 +3513,6 @@ TELEGRAM_CHAT_ID=userA;userB
 </details>
 
 <br>
-
-<a id="11-storage-configuration-v400-new"></a>
 
 ### 11. Where is the data saved?
 
@@ -3513,36 +3590,43 @@ After enabling this feature, AI acts as a professional analyst. When pushing a b
 
 #### How to enable AI Analysis?
 
-The simplest way is via environment variables (Recommended for GitHub Secrets or .env).
+Use GitHub Secrets for Actions, host environment variables for Docker Compose, or a project-root `.env` file when running from source. Existing process environment variables take precedence over local `.env` values. Other settings come from `config/config.yaml`.
 
-**Required Configurations**:
+**Common settings**
 
 | Variable Name | Value | Description |
 |--------------|-------|-------------|
 | `AI_ANALYSIS_ENABLED` | `true` | Enable switch |
 | `AI_API_KEY` | `sk-xxxxxx` | Your API Key |
-| `AI_MODEL` | `deepseek/deepseek-chat` | Model identifier (format: `provider/model`) |
+| `AI_MODEL` | `deepseek/deepseek-flash` | Optional override for `ai.model` |
 
 **Supported AI Providers** (Based on LiteLLM, supports 100+ providers):
 
 | Provider | AI_MODEL Value | Description |
 |----------|----------------|-------------|
-| **DeepSeek** (Recommended) | `deepseek/deepseek-chat` | Excellent cost-performance ratio for high-frequency analysis |
+| **DeepSeek** (Recommended) | `deepseek/deepseek-flash` | Leave `AI_API_BASE` blank for direct access. [DeepSeek still accepts the old name](https://api-docs.deepseek.com/) `deepseek-v4-flash` |
 | **OpenAI** | `openai/gpt-4o`<br>`openai/gpt-4o-mini` | GPT-4o series |
-| **Google Gemini** | `gemini/gemini-1.5-flash`<br>`gemini/gemini-1.5-pro` | Gemini series |
-| **Custom API** | Any format | Use with `AI_API_BASE` |
+| **Google Gemini** | `gemini/gemini-3.5-flash-lite` | TrendRadar omits temperature when LiteLLM reports it as unsupported |
+| **OpenAI-compatible gateway** | `openai/<gateway-model-id>` | Set `AI_API_BASE` to the gateway's base URL |
 
 > 💡 **New Feature**: Now based on [LiteLLM](https://github.com/BerriAI/litellm) unified interface, supporting 100+ AI providers with simpler configuration and better error handling.
 
-**Optional Configurations**:
+**Optional settings**
 
-| Variable Name | Default | Description |
+| Setting | Template default | Description |
 |--------------|---------|-------------|
 | `AI_API_BASE` | (auto) | Custom API endpoint (e.g., OneAPI, local models) |
-| `AI_TEMPERATURE` | `1.0` | Sampling temperature (0-2, higher = more random) |
-| `AI_MAX_TOKENS` | `5000` | Maximum tokens to generate |
-| `AI_TIMEOUT` | `120` | Request timeout (seconds) |
-| `AI_NUM_RETRIES` | `2` | Number of retries on failure |
+| `ai.temperature` | `1.0` | Sampling temperature |
+| `ai.max_tokens` | `5000` | Set to 0 to omit the token limit in calls to LiteLLM |
+| `ai.timeout` | `120` | Timeout in seconds. The process environment variable `AI_TIMEOUT` overrides it |
+| `ai.num_retries` | `1` | Number of retries on failure |
+| `ai.fallback_models` | `[]` | Backup models to try in order if the primary fails |
+
+Set the `ai.*` fields in the `ai` section of `config/config.yaml`. The bundled Compose and Actions files do not forward `AI_TIMEOUT`, so set `ai.timeout` directly for these deployments.
+
+**Choosing backup models**
+
+For a single OpenAI-compatible gateway, use the `openai/` prefix for every model. A different provider does not inherit the primary model's key, base URL or custom headers. Set its own credentials in the running process, such as `OPENAI_API_KEY` for OpenAI. Leave the list empty if you do not need fallback.
 
 #### Advanced: AI Translation
 
@@ -3553,7 +3637,7 @@ If you subscribe to foreign RSS feeds (like Hacker News), AI can translate the c
 ```yaml
 ai_translation:
   enabled: true          # Enable translation
-  language: "English"    # Target language (English, Chinese, Japanese...)
+  language: "Chinese"    # Target language (Chinese, English, Japanese...)
 ```
 
 #### Advanced: Customize AI "Persona"
@@ -3565,33 +3649,82 @@ Think the AI sounds too official? You can modify its prompt to change its style 
 
 </details>
 
+### 13. Let TrendRadar search the web on a schedule
+
+<details id="web-search-config">
+<summary>👉 Click to expand: <strong>Enable Scheduled Web Search (v6.12.0 New)</strong></summary>
+<br>
+
+#### When is Web Search useful?
+
+- **Hotlists** tell you what everyone is talking about, **RSS** follows fixed feeds, and **Web Search** acts like a research assistant that periodically searches the open web for specific niches (government policies, company releases, open-source launches).
+- Results appear in their own **Web Search** section and are **not filtered** by `frequency_words.txt` or AI filtering.
+
+#### 3 Steps to Enable
+
+**Step 1: Set up an API Key**
+
+Uses the **DeepSeek native Web Search API** by default (extensible to additional providers):
+- When your AI model uses DeepSeek, search can reuse `AI_API_KEY`. Both the crawler workflow and the crawler container already pass this variable through.
+- For a separate search key, set `WEB_SEARCH_API_KEY` or `DEEPSEEK_API_KEY` in the project's local `.env`. In GitHub Actions, map the secret to the crawler step's `env`. In Compose, pass it through `environment` for each service that needs it, including `trendradar-mcp` for live searches. Keep credentials out of Git.
+
+**Step 2: Add topics to `config/search_queries.txt`**
+
+Leave a blank line between topics (also editable in the visual config editor):
+
+```txt
+[GLOBAL_FILTER]
+clickbait
+-site:example-spam.com
+
+[SEARCH_TOPICS]
+
+[AI Policy & Regulation]
+AI infrastructure regulation policy latest update
+AI compute subsidy pilot policy
+@8
+~7d
+
+[Official Low-Altitude Policy]
+low altitude economy policy site:gov.cn
+@5
+~14d
+
+DeepSeek new open source model release
+```
+
+> 💡 **Quick syntax**: `[Topic Name]` sets a display title; `site:domain` limits to one site; `-site:domain` blocks a site; `!word` excludes matching results; `@N` caps items per topic; `~Nd` limits freshness to the last N days (`~0d` = unlimited).
+
+**Step 3: Turn it on in `config/config.yaml`**
+
+```yaml
+web_search:
+  enabled: true                   # Or set env var WEB_SEARCH_ENABLED=true
+  provider: "deepseek"
+  query_mode: "direct"            # direct = search as written | smart = AI distills long prompts (cached daily)
+  fetch_count: 20                 # Wide recall per query (same per-request cost on DeepSeek)
+  max_items_per_topic: 8          # Final display cap per topic after filtering
+  min_score: 0.45                 # Relevance threshold (0-1, higher = stricter)
+  min_authority: 0                # Site authority threshold (-1 any, 0 normal, 3 authoritative, 4 official)
+  freshness_days: 7               # Only keep pages from the last 7 days
+  dedup_days: 7                   # Avoid repeating the same URL across 7 days
+```
+
+> 💡 **Tips**: Control which time slots run Web Search via `search: true/false` in `config/timeline.yaml`; keep `ai_analysis.include_web_search: true` to get automatic "Web Search Topic Insights"; you can even disable `platforms` and `rss` to run TrendRadar purely as a scheduled web search tracker.
+
+</details>
+
 <br>
 
 ## ✨ AI Analysis
 
-TrendRadar v3.0.0 added **MCP (Model Context Protocol)** based AI analysis feature, allowing natural language conversations with news data for deep analysis.
+TrendRadar MCP Server **v5.0.0** exposes [31 tools and 5 resources](README-MCP-FAQ.md) to clients that support the Model Context Protocol. You can explore your archives, compare coverage across platforms and search the web on demand.
 
+### ⚠️ Before your first query
 
-### ⚠️ Important Notice Before Use
-
-
-**Critical: AI features require local news data support**
-
-AI analysis **does not** query real-time online data directly, but analyzes **locally accumulated news data** (stored in the `output` folder)
-
-
-#### Usage Instructions:
-
-1. **Built-in Test Data**: The `output` directory includes one week of trending news data from **December 21-27, 2025** for quick feature testing
-
-2. **Query Limitations**:
-   - ✅ Only query data within available date range (Dec 21-27, 7 days total)
-   - ❌ Cannot query real-time news or future dates
-
-3. **Getting Latest Data**:
-   - Test data is for quick experience only, **recommend deploying the project yourself** to get real-time data
-   - Follow [Quick Start](#-quick-start) to deploy and run the project
-   - After accumulating news data for at least 1 day, you can query the latest trending topics
+1. **Check which dates are available.** Ask the client to call `list_available_dates(source="local")`. The repository includes sample hotlists and RSS feeds for **December 30, 2025 through January 4, 2026**. Try “Use `search_news` to find five AI headlines from January 1, 2026 with links.”
+2. **For current news**, follow [Quick Start](#-quick-start) to collect a batch, or sync a remote archive with `sync_from_remote`. The server reads SQLite files from `output/news/`, `output/rss/` and `output/search/`. A manual `trigger_crawl` fetches hotlists and attempts to save them to SQLite.
+3. **For web results**, use `search_web_history` to search saved results or `live_web_search` to query a provider using its API key. To read an article, `read_article` sends the URL to DeepSeek Fetch or Jina Reader. Only pass public URLs.
 
 ---
 
@@ -3601,15 +3734,15 @@ Cherry Studio provides GUI config interface, 5-minute quick deployment, complex 
 
 **Illustrated Deployment Tutorial**: Now updated to my WeChat Official Account (see [Support Project](#-support-project)), reply "mcp" to get
 
-**Detailed Deployment Tutorial**: [README-Cherry-Studio.md](README-Cherry-Studio.md)
+**Detailed Deployment Tutorial**: [README-Cherry-Studio-ZH.md](README-Cherry-Studio-ZH.md)
 
 **Deployment Mode Description**:
 - **STDIO Mode (Recommended)**: One-time configuration, no need to reconfigure later. The **illustrated deployment tutorial** only demonstrates this mode's configuration.
-- **HTTP Mode (Alternative)**: If STDIO mode configuration encounters issues, you can use HTTP mode. This mode's configuration is basically the same as STDIO, but only requires copy-pasting one line, less error-prone. The only thing to note is that you need to manually start the service before each use. For details, refer to the HTTP mode section at the bottom of [README-Cherry-Studio.md](README-Cherry-Studio.md).
+- **HTTP Mode (Alternative)**: If STDIO mode configuration encounters issues, you can use HTTP mode. This mode's configuration is basically the same as STDIO, but only requires copy-pasting one line, less error-prone. The only thing to note is that you need to manually start the service before each use. For details, refer to the HTTP mode section at the bottom of [README-Cherry-Studio-ZH.md](README-Cherry-Studio-ZH.md).
 
 ### 2. Learning to Talk with AI
 
-**Detailed Conversation Tutorial**: [README-MCP-FAQ.md](README-MCP-FAQ.md)
+[MCP FAQ and example prompts](README-MCP-FAQ.md)
 
 **Question Effect**:
 
@@ -3618,6 +3751,8 @@ Cherry Studio provides GUI config interface, 5-minute quick deployment, complex 
 <img src="_image/ai4.png" alt="MCP usage effect" width="600">
 
 <br>
+
+<a id="mcp-clients"></a>
 
 ## 🔌 MCP Clients
 
@@ -3652,7 +3787,7 @@ TrendRadar MCP service supports standard Model Context Protocol (MCP), can conne
    {
      "mcpServers": {
        "trendradar": {
-         "url": "http://localhost:3333/mcp",
+         "url": "http://127.0.0.1:3333/mcp",
          "description": "TrendRadar News Trending Aggregation Analysis"
        }
      }
@@ -3701,7 +3836,7 @@ Add in Cline's MCP settings:
 ```json
 {
   "trendradar": {
-    "url": "http://localhost:3333/mcp",
+    "url": "http://127.0.0.1:3333/mcp",
     "type": "streamableHttp",
     "autoApprove": [],
     "disabled": false
@@ -3785,15 +3920,10 @@ MCP Inspector is the official debug tool for testing MCP connections:
    npx @modelcontextprotocol/inspector
    ```
 
-3. **Connect in Browser**:
-   - Visit: `http://localhost:3333/mcp`
-   - Test "Ping Server" function to verify connection
-   - Check "List Tools" returns 14 tools:
-     - Date Parsing: resolve_date_range
-     - Basic Query: get_latest_news, get_news_by_date, get_trending_topics
-     - Smart Search: search_news, search_related_news_history
-     - Advanced Analysis: analyze_topic_trend, analyze_data_insights, analyze_sentiment, find_similar_news, generate_summary_report
-     - System Management: get_current_config, get_system_status, trigger_crawl
+3. **Connect in MCP Inspector**
+   - Select Streamable HTTP and enter `http://127.0.0.1:3333/mcp`. If `MCP_HTTP_TOKEN` is set, include `Authorization: Bearer <token>`.
+   - Use **Ping Server**, then **List Tools** (31 tools) and **List Resources** (5 resources). Compare the names with the [MCP FAQ](README-MCP-FAQ.md).
+   - Try `list_available_dates` with `{"source":"local"}` for a read-only test.
 
 </details>
 
@@ -3805,13 +3935,13 @@ Any client supporting Model Context Protocol can connect to TrendRadar:
 
 #### HTTP Mode
 
-**Service Address**: `http://localhost:3333/mcp`
+The startup scripts and `uv run trendradar-mcp --transport http` listen on `http://127.0.0.1:3333/mcp` by default. To listen on all IPv4 interfaces, explicitly add `--host 0.0.0.0`. For remote access, configure `MCP_HTTP_TOKEN` and an [HTTPS reverse proxy](#https-reverse-proxy) (see also the [official MCP remote access guide](https://trendradar.sandev.cc/en/docs/mcp-remote/)). The stdio transport is unaffected.
 
 **Basic Config Template**:
 ```json
 {
   "name": "trendradar",
-  "url": "http://localhost:3333/mcp",
+  "url": "http://127.0.0.1:3333/mcp",
   "type": "http",
   "description": "News Trending Aggregation Analysis"
 }
@@ -3843,6 +3973,50 @@ Any client supporting Model Context Protocol can connect to TrendRadar:
 
 </details>
 
+### MCP Remote Access
+
+#### HTTPS Reverse Proxy
+
+**1. Enable authentication on the server.** Use TrendRadar MCP 5.0.0 or later. Generate a token with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Keep it out of source control.
+
+If you run from source, set `MCP_HTTP_TOKEN` in the project root’s `.env` and restart the HTTP service. For Docker Compose, update the image and Compose file. Set the following variables in the host environment, substituting the generated token. The repository tracks `docker/.env` in Git.
+
+```dotenv
+MCP_HOST=127.0.0.1
+MCP_PORT=3333
+MCP_HTTP_TOKEN=<your-random-token>
+```
+
+For Docker Compose, run `docker compose up -d --force-recreate trendradar-mcp` from the `docker` directory. For either setup, test the service on the server without a token. Replace `3333` if you changed the port.
+
+```bash
+curl -i --max-time 5 http://127.0.0.1:3333/mcp
+```
+
+Verify that an unauthenticated request returns `401` and `WWW-Authenticate: Bearer` before exposing the service. Older images may ignore the variable.
+
+**2. Forward requests through Nginx on the same host.** Add this location to an HTTPS `server` block with a valid certificate. Match the upstream port to `MCP_PORT`. Run `nginx -t` and reload Nginx after the check passes.
+
+```nginx
+location = /mcp {
+    proxy_pass http://127.0.0.1:3333;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Authorization $http_authorization;
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+}
+```
+
+**3. Connect the client.** Choose Streamable HTTP and replace the domain in `https://mcp.example.com/mcp` with yours. Send `Authorization: Bearer <token>` on every request. In a dedicated Bearer Token field, enter only the token. List the tools and try a read-only query.
+
+#### SSH Tunnel
+
+If your client can only accept a URL and you trust the local users on both machines, skip the HTTPS setup. Keep MCP on the VPS loopback address with no HTTP token or public proxy. Replace the SSH username and host, run the command below on the client machine and keep SSH connected. Use `http://127.0.0.1:13333/mcp` in your client.
+
+```bash
+ssh -N -L 127.0.0.1:13333:127.0.0.1:3333 user@your-vps
+```
 
 ### Common Questions
 
@@ -3890,9 +4064,9 @@ Any client supporting Model Context Protocol can connect to TrendRadar:
    - Check client error logs
 
 2. **HTTP Mode**:
-   - Confirm service started (visit `http://localhost:3333/mcp`)
+   - Connect to `http://127.0.0.1:3333/mcp` using Streamable HTTP. A browser tab alone cannot test the MCP handshake.
    - Check firewall settings
-   - Try using 127.0.0.1 instead of localhost
+   - For a 401, verify the Bearer token and check whether the proxy forwards the `Authorization` header.
 
 3. **General Checks**:
    - Restart client application
@@ -3954,7 +4128,15 @@ Any client supporting Model Context Protocol can connect to TrendRadar:
 
 ## Star History
 
-[![Star History Chart](https://star-history.dera.page/svg?repos=sansan0/TrendRadar)](https://star-history.dera.page/#sansan0/TrendRadar)
+<!-- sync:star-history:start -->
+<a href="https://www.star-history.com/?type=date&repos=sansan0%2Ftrendradar">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=sansan0/trendradar&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=sansan0/trendradar&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=sansan0/trendradar&type=date&legend=top-left" />
+ </picture>
+</a>
+<!-- sync:star-history:end -->
 
 <br>
 
@@ -3969,3 +4151,21 @@ GPL-3.0 License
 [🔝 Back to Top](#trendradar)
 
 </div>
+
+<!-- showcase:credit:start -->
+<!-- generated-by: github-showcase-skill v=1.0.0 std=ct-std-v1 -->
+<p align="center"><sub>README styled with <a href="https://github.com/CompleteTech-Skills/github-showcase-skill">github-showcase-skill</a> by CompleteTech LLC · <a href="https://github.com/CompleteTech-Skills/github-showcase-skill#quick-start">Get the skill</a></sub></p>
+<!-- showcase:credit:end -->
+
+<!-- showcase:footer:start -->
+<p align="center">
+  <a href="https://www.complete.tech">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/CompleteTech-Skills/github-showcase-skill/main/assets/brand/logo-dark.png">
+      <img src="https://raw.githubusercontent.com/CompleteTech-Skills/github-showcase-skill/main/assets/brand/logo.png" alt="CompleteTech LLC" width="200">
+    </picture>
+  </a>
+  <br>
+  Built by <a href="https://www.complete.tech">CompleteTech LLC</a> · Innovation at Every Integration
+</p>
+<!-- showcase:footer:end -->

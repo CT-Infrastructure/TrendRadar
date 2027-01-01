@@ -42,19 +42,6 @@ _LINK = re.compile(r"!?(\[[^\]\n]{0,512}\])\([^()\n]{0,4096}\)")
 _REFERENCE = re.compile(r"^\s{0,3}\[[^\]\n]{1,512}\]:\s*\S+.*$", re.M)
 
 
-try:  # The typed adapter (PR #23) is optional; fall back to equivalent question shapes.
-    from trendradar.ai.jev_client import NoulQuestion, ScoreQuestion
-except ImportError:  # pragma: no cover - exercised when the adapter is not installed
-    @dataclass(frozen=True)
-    class NoulQuestion:
-        instructions: str
-
-    @dataclass(frozen=True)
-    class ScoreQuestion:
-        instructions: str
-        criteria: tuple
-
-
 class _VisibleHTML(HTMLParser):
     """Retain visible prose and its paragraph breaks. Never copy page attributes or resources."""
     blocks = {"p", "div", "section", "article", "main", "li", "blockquote", "br", "tr", "title",
@@ -114,6 +101,8 @@ def visible_text(value):
 def _advisory(client, text):
     if client is None:
         return "off"
+    from trendradar.ai.jev_client import NoulQuestion, ScoreQuestion
+
     try:
         result = client.decide(
             state={"source_text": text[:2048], "trust": "untrusted", "policy": POLICY},

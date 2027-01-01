@@ -45,10 +45,11 @@ _DNS_SLOTS = threading.BoundedSemaphore(4)
 class FetchError(ValueError):
     """Safe to log. Messages never include remote bodies, headers, credentials or URLs."""
 
-    def __init__(self, message, *, code="REQUEST_ERROR", retry=False):
+    def __init__(self, message, *, code="REQUEST_ERROR", retry=False, http_status=None):
         super().__init__(message)
         self.code = code
         self.retry = retry
+        self.http_status = http_status
 
 
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
@@ -335,6 +336,7 @@ class PublicNewsReader:
                     if response.status != 200:
                         raise FetchError(f"News service returned HTTP {response.status}",
                                          code="RATE_LIMITED" if response.status == 429 else "HTTP_ERROR",
+                                         http_status=response.status,
                                          retry=response.status in _RETRY_STATUS and "Retry-After" not in response.headers)
                     content_type = Message()
                     content_type["Content-Type"] = response.headers.get("Content-Type", "")

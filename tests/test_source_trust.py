@@ -194,5 +194,23 @@ class AnalyzerIsolationTests(unittest.TestCase):
         self.assertEqual(analyzer.quarantined, 1)
 
 
+class AdvisoryConfigTests(unittest.TestCase):
+    def test_advisory_is_an_independent_opt_in_with_a_shared_run_budget(self):
+        from trendradar.context import AppContext
+
+        client = _client(directed=0.9, action="fallback")
+        jev = {"enabled": True, "mode": "shadow"}
+        self.assertIsNone(AppContext({"JEV": jev}, jev_client=client).trust_client)
+        with self.assertRaisesRegex(ValueError, "screen_sources"):
+            AppContext({"JEV": {**jev, "screen_sources": "false"}}, jev_client=client)
+        jev["screen_sources"] = True
+        ctx = AppContext({"JEV": jev}, jev_client=client)
+        self.assertIs(ctx.trust_client, client)
+        self.assertEqual(screen("Election results", ctx.trust_client).advisory, "shadow_review")
+        self.assertEqual(len(client.calls), 1)
+        jev["enabled"] = False
+        self.assertIsNone(AppContext({"JEV": jev}, jev_client=client).trust_client)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -164,13 +164,13 @@ class RSSFetcher:
             print(f"[RSS] {feed.name}: {error}")
             return [], error
 
-        except ValueError as e:
-            error = f"Parsing failed: {e}"
+        except ValueError:
+            error = "Parsing failed: invalid RSS, Atom or JSON Feed data"
             print(f"[RSS] {feed.name}: {error}")
             return [], error
 
         except Exception as e:
-            error = f"Unknown error: {e}"
+            error = f"Unknown error: {type(e).__name__}"
             print(f"[RSS] {feed.name}: {error}")
             return [], error
 
@@ -186,6 +186,7 @@ class RSSFetcher:
         failed_ids: List[str] = []
         errors: Dict[str, str] = {}
         self._quality_stats = {}
+        self.last_quality_report = None
 
         # 使用配置的时区
         now = get_configured_time(self.timezone)
@@ -231,7 +232,7 @@ class RSSFetcher:
         """计算源质量诊断；任何异常都不会影响抓取结果。"""
         try:
             from .quality import (
-                FeedObservation, FeedQualityEvaluator, attach_editorial, format_report, item_view,
+                FeedObservation, FeedQualityEvaluator, format_report, item_view,
             )
 
             observations = []
@@ -252,14 +253,13 @@ class RSSFetcher:
                     parse_warning=bool(stats.get("bozo", False)),
                     items=tuple(views),
                 ))
-            report = FeedQualityEvaluator(self.quality).evaluate(observations, as_of=now)
-            if self.quality.editorial_classification and self.decision_client is not None:
-                # 编辑分类仅为建议信息，附加在报告副本上，不改变健康指标
-                report = attach_editorial(report, observations, self.decision_client)
+            report = FeedQualityEvaluator(self.quality).evaluate(
+                observations, as_of=now, decision_client=self.decision_client,
+            )
             self.last_quality_report = report
             print(format_report(report))
         except Exception as e:
-            print(f"[RSS quality] Diagnostics skipped: {e}")
+            print(f"[RSS quality] Diagnostics skipped: {type(e).__name__}")
 
     @classmethod
     def from_config(cls, config: Dict) -> "RSSFetcher":
