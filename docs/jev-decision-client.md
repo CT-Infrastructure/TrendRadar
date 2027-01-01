@@ -34,24 +34,26 @@ The run shares a concurrency cap, a circuit breaker and a budget that counts eve
 
 ## Headline shadow classification
 
-`ai_filter.jev_shadow: true` asks Jev about each headline the AI filter is about to classify. It requires `jev.enabled: true` and `jev.mode` set to `shadow` or `hybrid`. It is off by default. Each request is one `system_one` call per headline with three questions: a relevance probability (Noul), one existing active tag or `other` (Choice), and an optional newsworthiness Score (`ai_filter.jev_shadow_importance`). The choice labels are the existing tag IDs (`tag_<id>`). A label outside the active tag set is recorded as `invalid_response`. The earlier-priority tag wins only when Jev's probabilities tie exactly.
+`ai_filter.jev_shadow: true` asks Jev about pending headlines after the AI filter runs. It requires `jev.enabled: true` and `jev.mode` set to `shadow` or `hybrid`. It is off by default. Both shadow and hybrid classification apply the [source policy](untrusted-news.md) before sending a request. A withheld headline records an `invalid_request` failure without consuming the request budget. Source names pass through the same screen.
+
+Each eligible headline gets one `system_one` call. Jev estimates relevance (Noul), chooses an existing active tag or `other` (Choice), and optionally scores newsworthiness (`ai_filter.jev_shadow_importance`). The choice labels are existing tag IDs (`tag_<id>`). An unknown label records `invalid_response`. The earlier-priority tag wins only when probabilities tie.
 
 Shadow results are observed and recorded. They never change the LiteLLM results, analyzed-news IDs, reports or notifications, whatever the adapter action is (`apply`, `fallback` or `abstain`). Errors, timeouts, budget exhaustion and recorder failures are recorded or logged as counts only. Calls run with `jev.max_concurrency` workers, and every attempt counts against `jev.request_budget`. Headlines beyond the budget are recorded as `budget_exhausted`.
 
-When the build includes the decision ledger (`trendradar.ai.jev_decisions`), observations are stored with `StorageManager.save_jev_decision` under purpose `headline_classification_shadow`, with no cache reuse. Otherwise they are kept in memory for the run (`AppContext.jev_shadow_recorder`).
+The [decision ledger](jev-decisions.md) stores observations under `headline_classification_shadow` with a zero-second TTL so each evaluation gets fresh observations. Storage backends without ledger support use an in-memory recorder. With [local metrics](jev-operations.md) enabled, both shadow paths compare Jev and LiteLLM decisions for the same source type and article ID. Incomplete decisions and failed batches are excluded from agreement counts.
 
 ## Hybrid filtering (off by default)
 
-`ai_filter.jev_hybrid` lets the AI filter (`filter.method: ai`) use a Jev decision in place of the LiteLLM classifier for a headline, but only when Jev is confident. Keyword mode and schedule `filter_method` overrides are unchanged. Jev decisions are applied only when all of these hold:
+`ai_filter.jev_hybrid` lets the AI filter (`filter.method: ai`) use a confident Jev decision in place of LiteLLM. Keyword mode and schedule `filter_method` overrides are unchanged. Applying a decision requires all of the following conditions.
 
 - `rollback` is false and `TRENDRADAR_JEV_HYBRID_ROLLBACK` is not set to `1`, `true`, `yes` or `on`.
 - `rollout` is `canary` or `active`.
 - `jev.enabled` is true and `jev.mode` is `hybrid`.
 - `relevance_threshold` and `tag_confidence_threshold` are both set.
 
-If rollout is requested but any other condition fails, the step only observes (`shadow`) and the output is unchanged. `rollout: shadow` does the same on purpose. Shadow and apply runs record their Jev observations through the same recorder as `ai_filter.jev_shadow`, and they replace the separate shadow pass, so no headline is sent to Jev twice.
+A rollback disables hybrid filtering. The independent `ai_filter.jev_shadow` switch can still enable observation. With Jev active, `rollout: shadow`, missing thresholds or a shadow-mode client select observation only. Successful shadow answers produce projected threshold counts even though the client returns `fallback`. LiteLLM supplies all production results. Both rollout modes share a single headline classification pass with `ai_filter.jev_shadow`.
 
-The thresholds have no defaults because no calibrated values exist yet. Supply them from approved benchmark results (`docs/jev-evaluation.md` once #6 lands). Equality passes every threshold:
+Supply thresholds from approved [benchmark results](jev-evaluation.md). Defaults are unset pending calibration. Equality passes every threshold.
 
 | Setting | Meaning |
 | --- | --- |
@@ -60,6 +62,8 @@ The thresholds have no defaults because no calibrated values exist yet. Supply t
 | `rejection_threshold` | Maximum relevance probability to accept Jev's explicit `other` as no match. Must be below `relevance_threshold`. When it is null, every Jev no-match is re-checked by LiteLLM. |
 | `canary_percent` | In `canary`, the share of headlines eligible for Jev, chosen by a stable hash of source type, ID and title. Other headlines are not sent to Jev. |
 
+For an accepted Jev match, the existing `ai_filter_results.relevance_score` field receives the binary match grade `1.0`. This gives all accepted Jev matches the same grade for sorting and minimum-score filters. The measured probability stays in `jev_decisions.relevance_probability`. LiteLLM keeps its own graded scores.
+
 Every other headline goes to the existing LiteLLM classifier unchanged. That includes low relevance or confidence, abstention, the adapter not returning `apply`, unknown topics, every error status (timeout, quota, backpressure, missing key, budget exhausted, circuit open, invalid response), exceptions and internal errors. A Jev failure is never treated as no match. If LiteLLM then fails as well, the headline is not marked analyzed and is retried on the next run.
 
-Each run logs one line of counts: `[Jev Hybrid] mode=... reason=... accepted=... rejected=... fallback=... abstained=... fallback_reasons=...`. When the step is off because of a rollback or invalid settings, the log says so. The same counts are available as `AIFilterPipeline.last_jev_hybrid_telemetry`.
+Each run logs a `[Jev Hybrid]` line with the mode, reason, accepted and rejected counts, fallbacks, abstentions, and fallback reasons. When the step is off because of a rollback or invalid settings, the log says so. The same counts are available as `AIFilterPipeline.last_jev_hybrid_telemetry`.

@@ -10,10 +10,12 @@ from dataclasses import replace
 from datetime import datetime
 from importlib.util import find_spec
 import io
+from pathlib import Path
 import threading
 import time
 import unittest
 from unittest.mock import Mock, patch
+import yaml
 
 from trendradar.ai.filter import AIFilter
 from trendradar.ai.filter_pipeline import AIFilterPipeline
@@ -23,6 +25,7 @@ from trendradar.ai.jev_client import (
 from trendradar.ai.jev_shadow import (
     InMemoryShadowRecorder, JevShadowClassifier, OTHER_LABEL, ShadowContext, StorageShadowRecorder, summarize,
 )
+from trendradar.context import AppContext
 from trendradar.core.jev_config import JevSettings
 from trendradar.core.loader import _load_ai_filter_config
 
@@ -266,6 +269,34 @@ class ShadowPipelineTests(unittest.TestCase):
         self.assertEqual({o.tag_version for o in first.observations}, {3})
         self.assertEqual(analyzed_after_first["hotlist"], {n["id"] for n in NEWS})
         self.assertEqual(storage.analyzed["rss"], {101, 102})
+
+    def test_app_context_wires_default_shadow_recorder_and_shipped_configs(self):
+        root = Path(__file__).resolve().parents[1]
+        for rel in ("config/config.yaml", "config/config.en.yaml"):
+            loaded = _load_ai_filter_config(yaml.safe_load((root / rel).read_text(encoding="utf-8")))
+            self.assertFalse(loaded["JEV_SHADOW"], rel)
+            self.assertTrue(loaded["JEV_SHADOW_IMPORTANCE"], rel)
+
+        cfg = {**config(True), "FILTER": {"METHOD": "ai"}, "STORAGE": {"BACKEND": "local"}}
+        storage = FakeStorage()
+        client = FakeClient()
+        ctx = AppContext(cfg, jev_client=client)
+        ctx._storage_manager = storage
+        with patch("trendradar.ai.filter_pipeline.AIFilter", FakeAIFilter), redirect_stdout(io.StringIO()):
+            result = ctx.run_ai_filter("interests.txt")
+        self.assertTrue(result.success)
+        self.assertIsInstance(ctx.jev_shadow_recorder, InMemoryShadowRecorder)
+        self.assertEqual(len(ctx.jev_shadow_recorder.observations), len(NEWS) + len(RSS))
+
+    def test_invalid_or_empty_active_tags_are_ignored_without_calling_client(self):
+        client = FakeClient()
+        recorder = InMemoryShadowRecorder()
+        classifier = JevShadowClassifier(client, recorder)
+        bad_tags = [{"id": True, "tag": "Bool"}, {"id": 0, "tag": "Zero"}, {"id": -1, "tag": "Neg"}]
+        self.assertEqual(classifier.classify(NEWS[:1], source_type="hotlist", active_tags=bad_tags,
+                                             interests_content="AI", context=CONTEXT), [])
+        self.assertEqual(client.calls, [])
+        self.assertEqual(recorder.observations, [])
 
 
 class ShadowClassifierTests(unittest.TestCase):

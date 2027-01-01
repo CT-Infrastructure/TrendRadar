@@ -396,7 +396,7 @@ class BoundaryTests(unittest.TestCase):
         return judge(obs, hybrid or self.hybrid, self.tags)
 
     def test_threshold_equality_accepts(self):
-        self.assertEqual(self.kind(observation(relevance=.7, confidence=.6)), Verdict("accept", "confident_match", 11, .7))
+        self.assertEqual(self.kind(observation(relevance=.7, confidence=.6)), Verdict("accept", "confident_match", 11))
         self.assertEqual(self.kind(observation(relevance=.6999999, confidence=.6)).reason, "low_relevance")
         self.assertEqual(self.kind(observation(relevance=.7, confidence=.5999999)).reason, "low_tag_confidence")
         self.assertEqual(self.kind(observation(relevance=None)).reason, "low_relevance")

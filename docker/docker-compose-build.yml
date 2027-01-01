@@ -33,6 +33,8 @@ services:
       - EMAIL_TO=${EMAIL_TO:-}
       - EMAIL_SMTP_SERVER=${EMAIL_SMTP_SERVER:-}
       - EMAIL_SMTP_PORT=${EMAIL_SMTP_PORT:-}
+      - EMAIL_SMTP_USERNAME=${EMAIL_SMTP_USERNAME:-}
+      - EMAIL_REPLY_TO=${EMAIL_REPLY_TO:-}
       # ntfy settings
       - NTFY_SERVER_URL=${NTFY_SERVER_URL:-https://ntfy.sh}
       - NTFY_TOPIC=${NTFY_TOPIC:-}
@@ -76,4 +78,4 @@ services:
 
     environment:
       - TZ=Asia/Shanghai
-      - MCP_PORT=${MCP_PORT:-3333}
+      - MCP_HTTP_TOKEN=${MCP_HTTP_TOKEN:-}

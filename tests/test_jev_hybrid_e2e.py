@@ -86,7 +86,17 @@ class FakeLiteLLM:
 
     def chat(self, messages, **kwargs):
         text = "\n".join(m["content"] for m in messages)
-        news = re.findall(r"^(\d+)\. \[[^\]]*\] (.+)$", text, re.M)
+        # Classification sends a separate JSON data message. Also accept the
+        # legacy prompt so the snapshot mode can still run against older trees.
+        try:
+            data = json.loads(messages[-1]["content"])
+        except ValueError:
+            data = None
+        if isinstance(data, dict) and data.get("trust") == "untrusted":
+            sources = data["sources"]["news_list"]
+        else:
+            sources = text
+        news = re.findall(r"^(\d+)\. \[[^\]]*\] (.+)$", sources, re.M)
         if not news:
             return json.dumps({"tags": [{"tag": t, "description": d} for t, d in TAGS]})
         tag_ids = {name: int(i) for i, name in re.findall(r"^(\d+)\. ([^:\n]+):", text, re.M)}
@@ -185,7 +195,7 @@ def run_app(*, report_mode="daily", jev=None, hybrid=None, drop_hybrid=False, en
         if not html_path.exists():
             raise AssertionError("no HTML report was written:\n" + log.getvalue()[-3000:])
         html = _normalize(html_path.read_text(encoding="utf-8"))
-        matches, analyzed = [], []
+        matches, analyzed, decisions = [], [], []
         for db in sorted((Path(tmp) / "output").rglob("*.db")):
             with sqlite3.connect(db) as conn:
                 names = {r[0] for r in conn.execute("select name from sqlite_master where type='table'")}
@@ -198,10 +208,16 @@ def run_app(*, report_mode="daily", jev=None, hybrid=None, drop_hybrid=False, en
                     analyzed += conn.execute(
                         "select n.title, a.matched from ai_filter_analyzed_news a "
                         "join news_items n on n.id = a.news_item_id order by n.title").fetchall()
+                if "jev_decisions" in names:
+                    decisions += conn.execute(
+                        "select n.title, d.status, d.relevance_probability from jev_decisions d "
+                        "join news_items n on n.id = d.news_item_id "
+                        "where d.source_type = 'hotlist' order by n.title").fetchall()
         return {
             "html": html,
             "matches": [list(m) for m in matches],
             "analyzed": [list(a) for a in analyzed],
+            "decisions": decisions,
             "llm_classified": sorted(FakeLiteLLM.classified),
             "jev_asked": sorted(FakeJev.asked),
             "log": log.getvalue(),
@@ -246,6 +262,9 @@ class EndToEndHybridTests(unittest.TestCase):
                 # Only the confident headline skipped LiteLLM; every trigger went to LiteLLM.
                 self.assertEqual(out["llm_classified"], FALLBACK_HEADLINES)
                 self.assertEqual(out["jev_asked"], sorted(JEV_SCRIPT))
+                self.assertEqual([d[0] for d in out["decisions"]], sorted(JEV_SCRIPT))
+                self.assertIn(("OpenAI ships a new reasoning model", "success", .95), out["decisions"])
+                self.assertIn(["OpenAI ships a new reasoning model", "AI", "hotlist", 1.0], out["matches"])
                 # The confident Jev answer agrees with LiteLLM, so reports and analyzed state match legacy.
                 self.assertEqual(out["html"], legacy["html"])
                 self.assertEqual(out["analyzed"], legacy["analyzed"])
@@ -265,7 +284,8 @@ class EndToEndHybridTests(unittest.TestCase):
         out = run_app(jev={"enabled": True, "mode": "hybrid"},
                       hybrid={**HYBRID_ACTIVE, "tag_confidence_threshold": .2})
         self.assertNotEqual(out["matches"], self.legacy["daily"]["matches"])
-        self.assertIn(["Nvidia expands chip output", "EV", "hotlist", .9], out["matches"])
+        self.assertIn(["Nvidia expands chip output", "EV", "hotlist", 1.0], out["matches"])
+        self.assertIn(("Nvidia expands chip output", "success", .9), out["decisions"])
 
     def test_c_rollback_restores_legacy_behaviour(self):
         for mode in REPORT_MODES:
