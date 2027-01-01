@@ -67,6 +67,9 @@ class AIAnalysisResult:
     include_standalone: bool = False     # 是否启用独立展示区分析
     review_required: bool = False        # 路由要求人工复核
     routing: List[Dict[str, Any]] = field(default_factory=list)  # 路由与预算审计记录（未启用路由时为空）
+    # Optional editorial evidence review (trendradar.ai.editorial_evidence.EditorialReview).
+    # None when the feature is off, so existing reports render unchanged.
+    editorial_review: Optional[Any] = None
 
 
 class PreparedNewsContent(NamedTuple):

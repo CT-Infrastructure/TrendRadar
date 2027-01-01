@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 from .config import parse_multi_account_config, validate_paired_configs
 from .jev_config import HybridSettings, JevSettings
 from trendradar.utils.time import DEFAULT_TIMEZONE
+from trendradar.core.editorial_evidence_config import EditorialEvidenceSettings
 
 
 def _get_env_bool(key: str) -> Optional[bool]:
@@ -754,6 +755,9 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
 
     # AI 翻译配置
     config["AI_TRANSLATION"] = _load_ai_translation_config(config_data)
+
+    # Optional editorial evidence checks (docs/editorial-evidence.md)
+    config["EDITORIAL_EVIDENCE"] = asdict(EditorialEvidenceSettings.from_mapping(config_data.get("editorial_evidence")))
 
     # AI 智能筛选配置
     config["AI_FILTER"] = _load_ai_filter_config(config_data)

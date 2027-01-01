@@ -21,6 +21,11 @@ from trendradar.storage import convert_crawl_results_to_news_data
 from trendradar.utils.time import DEFAULT_TIMEZONE, is_within_days, calculate_days_old, format_iso_time_friendly
 from trendradar.ai import AIAnalyzer, AIAnalysisResult
 from trendradar.ai.routing import high_significance_from
+from trendradar.ai.editorial_evidence import (
+    EditorialReview, gate_analysis, review_analysis, significance_index, source_trust_isolation,
+    sources_from_report,
+)
+from trendradar.core.editorial_evidence_config import EditorialEvidenceSettings
 from trendradar.core.scheduler import ResolvedSchedule
 from trendradar.notification.policy import NotificationPolicy, dispatch_filtered_digest, translated_title_index
 from trendradar.commands import check_all_versions, run_doctor, run_test_notification, handle_status_commands
@@ -446,6 +451,8 @@ class NewsAnalyzer:
             else:
                 print(f"[AI] Analysis failed: {result.error}")
 
+            if result.success:
+                result.editorial_review = self._review_editorial_evidence(result, ai_stats, ai_rss_stats, ai_search_stats)
             return result
         except Exception as e:
             import traceback
@@ -460,6 +467,31 @@ class NewsAnalyzer:
             print(f"[AI] Error traceback:", file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
             return AIAnalysisResult(success=False, error=f"{error_type}: {error_msg}")
+
+    def _review_editorial_evidence(self, result, stats, rss_stats, search_stats=None):
+        """Review the analysis and gate its public text. Returns None, changing nothing, when off.
+
+        Every report and notification renders the sections of this result, so gating here
+        applies before any of them can present an unsupported claim as fact.
+        """
+        settings = EditorialEvidenceSettings.from_mapping(self.ctx.config.get("EDITORIAL_EVIDENCE"))
+        if not settings.enabled:
+            return None
+        try:
+            jev = self.ctx.config.get("JEV") or {}
+            apply_significance = jev.get("enabled") is True and jev.get("mode") == "hybrid"
+            sources, quarantined = sources_from_report(
+                stats, rss_stats, settings, search_stats=search_stats, isolate=source_trust_isolation(settings),
+                significance=significance_index(getattr(self, "significance_report", None)) if apply_significance else None,
+            )
+            review = review_analysis(result, sources, settings, client=self.ctx.jev_client,
+                                     quarantined=quarantined)
+            print(f"[AI] Editorial evidence: {review.disposition} ({len(review.claims)} claims, {len(sources)} sources)")
+        except Exception as e:  # The report still renders; every claim is labelled unreviewed.
+            print(f"[AI] Editorial evidence check failed ({type(e).__name__}); claims need human review")
+            review = EditorialReview.failed("evidence_check_error")
+        gate_analysis(result, review, settings, self.ctx.config.get("AI_ANALYSIS", {}).get("LANGUAGE"))
+        return review
 
     def _load_analysis_data(
         self,
