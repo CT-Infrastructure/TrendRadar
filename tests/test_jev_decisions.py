@@ -18,6 +18,7 @@ from botocore.response import StreamingBody
 from trendradar.ai.filter_pipeline import AIFilterPipeline
 from trendradar.ai.jev_decisions import JevDecision, JevDecisionKey
 from trendradar.storage.manager import StorageManager
+from trendradar.storage.base import JevUploadPending
 
 
 DAY = "2025-12-21"
@@ -218,9 +219,9 @@ class JevStorageTests(TestCase):
             remote.begin_batch()
             remote.save_jev_decision(article(source_type="rss"), UNMATCHED)
             s3.put_object.side_effect = OSError("offline batch write failure")
-            with self.assertRaises(OSError):
+            with self.assertRaises(JevUploadPending):
                 remote.end_batch()
-            with self.assertRaisesRegex(OSError, "awaiting upload"):
+            with self.assertRaisesRegex(JevUploadPending, "awaiting upload"):
                 remote.cleanup()
             self.assertTrue((remote.get_backend().temp_dir / remote_key).is_file())
             s3.put_object.side_effect = upload

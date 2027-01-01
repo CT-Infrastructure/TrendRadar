@@ -30,7 +30,7 @@ except ImportError:
     BotoConfig = None
     ClientError = Exception
 
-from trendradar.storage.base import StorageBackend, NewsData, RSSItem, RSSData, SearchItem, SearchData
+from trendradar.storage.base import JevUploadPending, StorageBackend, NewsData, RSSItem, RSSData, SearchItem, SearchData
 from trendradar.storage.sqlite_mixin import SQLiteStorageMixin
 from trendradar.utils.time import (
     DEFAULT_TIMEZONE,
@@ -301,7 +301,7 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
                     self._jev_pending_uploads.discard(date)
             self._batch_dirty.clear()
             if self._jev_pending_uploads:
-                raise OSError("Could not upload the Jev decision database")
+                raise JevUploadPending("Could not upload the Jev decision database")
 
     def _get_db_path(self, date=None, db_type="news"):
         path = self._get_local_db_path(date, db_type)
@@ -771,8 +771,8 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
         if getattr(self, "_jev_pending_uploads", None):
             try:
                 self.end_batch()
-            except OSError as error:
-                raise OSError(f"Jev decision databases awaiting upload in {self.temp_dir / 'news'}") from error
+            except JevUploadPending as error:
+                raise JevUploadPending(f"Jev decision databases awaiting upload in {self.temp_dir / 'news'}") from error
 
         # 删除临时目录
         temp_dir = getattr(self, "temp_dir", None)

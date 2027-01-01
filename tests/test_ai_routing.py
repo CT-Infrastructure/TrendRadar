@@ -840,6 +840,8 @@ class EntryPointTests(NoNetwork):
         replies = ['{"core_trends": "legacy"}', '[{"id": 1, "tag_id": 1, "score": 0.9}]', "[1] Translated"]
         self.completion.side_effect = [fake_response(r) for r in replies]
         analyzer = self.make()
+        # The prompt includes seconds. Compare both paths at the same instant.
+        analyzer.ctx.get_time = FakeClock().now
         self.assertFalse(analyzer.ctx.config["AI_ROUTING"]["enabled"])
         analysis, classified, translated = self.run_all(analyzer)
         self.assertIsNone(analyzer.ctx.get_ai_router())

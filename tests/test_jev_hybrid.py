@@ -18,6 +18,7 @@ from unittest.mock import Mock, patch
 from trendradar.ai.filter_pipeline import AIFilterPipeline
 from trendradar.ai.jev_client import DecisionAnswer, DecisionResult, DecisionStatus as S, JevClient
 from trendradar.ai.jev_hybrid import Verdict, in_canary, judge, plan_mode
+from trendradar.ai.jev_metrics import JevMetrics
 from trendradar.ai.jev_shadow import InMemoryShadowRecorder, OTHER_LABEL, ShadowObservation
 from trendradar.core.jev_config import ROLLBACK_ENV, HybridSettings, JevSettings
 from trendradar.core.loader import _load_ai_filter_config, load_config
@@ -242,6 +243,32 @@ class DefaultsAreInertTests(NoNetwork):
         recorder = InMemoryShadowRecorder()
         run_pipeline(config(shadow=True, mode="shadow"), client, recorder=recorder)
         self.assertEqual(len(recorder.observations), len(NEWS) + len(RSS))
+
+    def test_real_shadow_client_counts_projected_verdicts_and_drift_in_one_pass(self):
+        cfg = config({"rollout": "shadow", **THRESHOLDS}, mode="shadow", shadow=True)
+        cfg["AI_FILTER"]["JEV_SHADOW_IMPORTANCE"] = False
+        baseline = run_pipeline(config(include_hybrid=False))
+        transport, metrics, recorder = Mock(), JevMetrics(), InMemoryShadowRecorder()
+
+        def reply(payload, timeout):
+            no_match = payload["state"]["headline"] == NEWS[2]["title"]
+            label = OTHER_LABEL if no_match else "tag_11"
+            labels = payload["questions"]["category"]["criteria"]
+            return {"status": "success", "answers": {
+                "relevant": {"kind": "noul", "value": .05 if no_match else .9},
+                "category": {"kind": "choice", "value": label, "confidence": 1.,
+                             "probabilities": {k: float(k == label) for k in labels}},
+            }}
+
+        transport.request.side_effect = reply
+        client = JevClient(JevSettings.from_mapping(cfg["JEV"]), transport=transport,
+                           key_available=lambda: True, metrics=metrics)
+        got = run_pipeline(cfg, client, recorder=recorder)
+        self.assert_identical(baseline, got)
+        self.assertEqual(transport.request.call_count, len(NEWS) + len(RSS))
+        self.assertEqual({o.adapter_action for o in recorder.observations}, {"fallback"})
+        self.assertEqual((got["telemetry"].accepted, got["telemetry"].rejected), (7, 1))
+        self.assertEqual(metrics.snapshot()["drift"], {"agree": 2, "disagree": 6, "agreement_rate": .25})
 
 
 class RollbackTests(NoNetwork):

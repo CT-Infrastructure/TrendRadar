@@ -25,6 +25,7 @@ from trendradar.ai.jev_shadow import (
     InMemoryShadowRecorder, JevShadowClassifier, OTHER_LABEL, ShadowContext, StorageShadowRecorder, summarize,
 )
 from trendradar.context import AppContext
+from trendradar.storage.base import JevUploadPending
 from trendradar.core.jev_config import JevSettings
 from trendradar.core.loader import _load_ai_filter_config
 
@@ -498,6 +499,35 @@ class StorageRecorderIntegrationTests(unittest.TestCase):
                              (o.outcome, o.category_tag_id, o.error_code))
             # Shadow attempts are audit rows and are never served as a cache hit.
             self.assertIsNone(manager.get_cached_jev_decision(key))
+
+    def test_deferred_ledger_upload_failure_does_not_abort_reporting(self):
+        baseline = run_pipeline(config(False))
+        storage = FakeStorage()
+        storage.save_jev_decision = Mock()
+        storage.end_batch = Mock(side_effect=JevUploadPending("unsynced"))
+        recorder = StorageShadowRecorder(storage, model_version="m")
+        result, report, _, log = run_pipeline(config(True), FakeClient(), recorder, storage=storage)
+        storage.end_batch.assert_called_once_with()
+        self.assertTrue(storage.save_jev_decision.called)
+        self.assertEqual((result, report), baseline[:2])
+        self.assertEqual(storage.analyzed, baseline[2].analyzed)
+        self.assertIn("Database upload pending", log)
+        self.assertNotIn("unsynced", log)
+
+        # An unrelated storage error still propagates.
+        storage.end_batch.side_effect = OSError("storage failure")
+        with self.assertRaisesRegex(OSError, "storage failure"):
+            run_pipeline(config(False), storage=storage)
+
+    def test_cleanup_reports_local_recovery_path_after_retry(self):
+        ctx = AppContext({})
+        storage = ctx._storage_manager = Mock()
+        storage.cleanup.side_effect = JevUploadPending("Jev decision databases awaiting upload in local/news")
+        log = io.StringIO()
+        with redirect_stdout(log):
+            ctx.cleanup()
+        storage.cleanup.assert_called_once_with()
+        self.assertIn("awaiting upload in local/news", log.getvalue())
 
     def test_pipeline_outputs_identical_with_ledger_recorder(self):
         baseline = run_pipeline(config(False))

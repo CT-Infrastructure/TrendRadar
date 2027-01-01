@@ -77,6 +77,7 @@ class StorageManager:
         self._backend: Optional[StorageBackend] = None
         self._remote_backend: Optional[StorageBackend] = None
         self._jev_in_flight = WeakValueDictionary()
+        self.jev_metrics = None
         self._jev_lock_guard = Lock()
 
     @staticmethod
@@ -347,9 +348,10 @@ class StorageManager:
 
         validate_ttl(ttl_seconds)
         latest = self.get_jev_decision_history(key, limit=1)
-        if latest and latest[0].reusable_at(time.time(), ttl_seconds):
-            return latest[0].decision
-        return None
+        hit = bool(latest and latest[0].reusable_at(time.time(), ttl_seconds))
+        if self.jev_metrics is not None:
+            self.jev_metrics.record_cache(hit)
+        return latest[0].decision if hit else None
 
     def save_jev_decision(self, key: "JevDecisionKey", decision: "JevDecision",
                           *, ttl_seconds: int = DEFAULT_JEV_TTL_SECONDS) -> None:

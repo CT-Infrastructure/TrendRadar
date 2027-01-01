@@ -169,8 +169,14 @@ def _answers(raw: Mapping, specs: Mapping, abstentions: Mapping) -> tuple[Decisi
 
 class JevClient:
     def __init__(self, settings: JevSettings, *, transport: SDKTransport | None = None,
-                 key_available: Callable[[], bool] | None = None):
+                 key_available: Callable[[], bool] | None = None, metrics: Any = None):
         self.settings = settings
+        # Local collector (trendradar.ai.jev_metrics). By default it comes from TRENDRADAR_JEV_METRICS,
+        # which is unset, so nothing is recorded. A disabled collector is dropped entirely.
+        if metrics is None:
+            from trendradar.ai.jev_metrics import from_env
+            metrics = from_env()
+        self._metrics = metrics if getattr(metrics, "enabled", False) else None
         self._transport = transport if transport is not None else ProcessTransport()
         self._injected = transport is not None
         self._key_available = key_available or (lambda: bool(os.environ.get("TYPESAFE_API_KEY", "").strip()))
@@ -182,6 +188,14 @@ class JevClient:
         self._failures = 0
         self._open_until = 0.0
         self._probing = False
+
+    @property
+    def metrics_collector(self):
+        """The enabled local collector, or the shared no-op collector."""
+        if self._metrics is not None:
+            return self._metrics
+        from trendradar.ai.jev_metrics import NULL_METRICS
+        return NULL_METRICS
 
     def metrics(self) -> dict:
         with self._lock:
@@ -212,6 +226,22 @@ class JevClient:
 
     def decide(self, *, state: Mapping[str, Any], questions: Mapping[str, Question],
                failure_policy: FailurePolicy | None = None) -> DecisionResult:
+        if self._metrics is None:
+            return self._decide(state, questions, failure_policy)
+        start = time.perf_counter()
+        try:
+            result = self._decide(state, questions, failure_policy)
+        except Exception:
+            self._metrics.record_decision("exception", None, time.perf_counter() - start)
+            raise
+        self._metrics.record_decision(result.status, result.action, time.perf_counter() - start)
+        with self._lock:
+            used = self._attempts
+        self._metrics.record_budget(used, self.settings.request_budget)
+        return result
+
+    def _decide(self, state: Mapping[str, Any], questions: Mapping[str, Question],
+                failure_policy: FailurePolicy | None) -> DecisionResult:
         policy = self.settings.failure_policy if failure_policy is None else failure_policy
         if policy not in ("fallback", "abstain"):
             raise ValueError("failure_policy must be fallback or abstain")

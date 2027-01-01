@@ -133,3 +133,23 @@ test('null mapping keys have the same path in forms, source navigation and updat
   const changed = setYamlValue(raw, ['settings', ''], 'after')
   assert.deepEqual(parseYamlSafe(changed).data, { settings: { '': 'after', other: 'untouched' } })
 })
+
+test('editing the bundled configuration preserves Jev controls and typed thresholds', () => {
+  for (const name of ['config.yaml', 'config.en.yaml']) {
+    const raw = readFileSync(new URL(`../../../../config/${name}`, import.meta.url), 'utf8')
+    const parsed = parseYamlSafe(raw)
+    assert.equal(parsed.error, null)
+    const edited = setYamlValues(raw, [
+      { path: ['jev', 'enabled'], value: true },
+      { path: ['jev', 'mode'], value: 'shadow' },
+      { path: ['jev', 'request_budget'], value: 3 },
+    ])
+    const result = parseYamlSafe(setYamlValue(edited, ['report', 'mode'], 'current'))
+    assert.equal(result.error, null)
+    assert.deepEqual(result.data?.jev, {
+      ...(parsed.data?.jev as Record<string, unknown>), enabled: true, mode: 'shadow', request_budget: 3,
+    })
+    assert.deepEqual(result.data?.ai_filter, parsed.data?.ai_filter)
+    assert.deepEqual(result.data?.ai_routing, parsed.data?.ai_routing)
+  }
+})
