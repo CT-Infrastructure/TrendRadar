@@ -219,7 +219,7 @@ class AIRouter:
         except Exception as exc:  # Jev outage or contract mismatch must never stop the run.
             status = f"error:{type(exc).__name__}"
 
-        if action != "apply" or suggested is None:
+        if status != "success" or action != "apply" or suggested is None:
             reason = f"jev_{status}" if action == "apply" or status != "success" else "jev_not_applied"
             return RouteChoice(fallback, fallback, [reason], status, suggested)
 
@@ -236,7 +236,11 @@ class AIRouter:
 
     def _period_totals(self) -> Optional[_Totals]:
         data = self.ledger.load()
-        if data is None or data.get("period") != self.period_id:
+        if data is None:
+            return _Totals()
+        if not isinstance(data, dict) or not isinstance(data.get("period"), str) or not data["period"]:
+            raise ValueError("ledger has no period")
+        if data["period"] != self.period_id:
             return _Totals()
         calls, tokens, cost = data.get("calls"), data.get("tokens"), data.get("cost_usd")
         if type(calls) is not int or type(tokens) is not int or type(cost) not in (int, float) or calls < 0 or tokens < 0 \
@@ -248,7 +252,8 @@ class AIRouter:
         chars = sum(len(str(m.get("content", ""))) for m in messages)
         return math.ceil(chars / self.settings.chars_per_token) + 8 * len(messages)
 
-    def _try_route(self, route: str, build_messages: Callable[[int], list]) -> tuple[Optional[dict], List[str]]:
+    def _try_route(self, route: str, build_messages: Callable[[int], list],
+                   max_output_tokens: Optional[int]) -> tuple[Optional[dict], List[str]]:
         settings = self.settings
         gaps = settings.route_gaps(route)
         if gaps:
@@ -258,8 +263,11 @@ class AIRouter:
         messages = build_messages(limits.max_news)
         input_tokens = self._estimate_tokens(messages)
         attempts = (1 + limits.num_retries) * (1 + len(fallbacks))
-        reserved_tokens = attempts * (input_tokens + limits.max_output_tokens)
-        reserved_cost = attempts * max(settings.prices[m].cost(input_tokens, limits.max_output_tokens)
+        output_tokens = limits.max_output_tokens
+        if max_output_tokens is not None:
+            output_tokens = min(output_tokens, max_output_tokens)
+        reserved_tokens = attempts * (input_tokens + output_tokens)
+        reserved_cost = attempts * max(settings.prices[m].cost(input_tokens, output_tokens)
                                        for m in (limits.model, *fallbacks))
         try:
             period = self._period_totals()
@@ -286,13 +294,14 @@ class AIRouter:
             return None, [f"{route}:{p}" for p in problems]
         return {
             "model": limits.model, "fallbacks": fallbacks, "max_news": limits.max_news,
-            "max_output_tokens": limits.max_output_tokens,
-            "timeout_seconds": min(limits.timeout_seconds, latency_left), "num_retries": limits.num_retries,
+            "max_output_tokens": output_tokens,
+            "timeout_seconds": min(limits.timeout_seconds, latency_left / attempts), "num_retries": limits.num_retries,
             "messages": messages, "estimated_input_tokens": input_tokens,
             "reserved_tokens": reserved_tokens, "reserved_cost_usd": reserved_cost,
         }, []
 
-    def plan(self, choice: RouteChoice, build_messages: Callable[[int], list]) -> RoutePlan:
+    def plan(self, choice: RouteChoice, build_messages: Callable[[int], list],
+             *, max_output_tokens: Optional[int] = None) -> RoutePlan:
         """Return the first candidate route that is configured, allowlisted, priced and within budget.
 
         Order: the chosen route, then standard if deep was chosen, then the fallback route.
@@ -315,19 +324,13 @@ class AIRouter:
                 reasons.append(f"fallback_to_{route}")
             if route == "skip":
                 break
-            details, problems = self._try_route(route, build_messages)
+            details, problems = self._try_route(route, build_messages, max_output_tokens)
             reasons.extend(problems)
             if details is not None:
                 return RoutePlan(route=route, reasons=reasons, **base, **details)
         return RoutePlan(route="skip", reasons=reasons, **base)
 
     # --- execution and accounting -------------------------------------
-
-    def _price_for(self, plan: RoutePlan, used_model: Optional[str]):
-        if used_model in self.settings.prices and used_model in (plan.model, *plan.fallbacks):
-            return self.settings.prices[used_model]
-        return max((self.settings.prices[m] for m in (plan.model, *plan.fallbacks)),
-                   key=lambda p: (p.input_per_million_usd, p.output_per_million_usd))
 
     def execute(self, plan: RoutePlan, client: Any, *, purpose: str = "analysis") -> Optional[str]:
         """Make the planned call through client.chat_routed. Returns content, or None when no call was made.
@@ -359,11 +362,20 @@ class AIRouter:
             prompt_tokens = plan.estimated_input_tokens
         if completion_tokens is None:
             completion_tokens = plan.max_output_tokens
-        cost = self._price_for(plan, result.model).cost(prompt_tokens, completion_tokens)
-        self._charge(prompt_tokens + completion_tokens, cost, latency)
+        # Providers may return a deployment alias. Charge the most expensive approved
+        # model for this particular mix of input and output tokens in that case.
+        models = (plan.model, *plan.fallbacks)
+        if result.model in models:
+            models = (result.model,)
+        cost = max(self.settings.prices[m].cost(prompt_tokens, completion_tokens) for m in models)
+        tokens = prompt_tokens + completion_tokens
+        if estimated:
+            tokens = max(tokens, plan.reserved_tokens)
+            cost = max(cost, plan.reserved_cost_usd)
+        self._charge(tokens, cost, latency)
         self._record(plan, purpose, outcome="called", latency=latency, used_model=result.model,
                      prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
-                     charged_tokens=prompt_tokens + completion_tokens, charged_cost=cost,
+                     charged_tokens=tokens, charged_cost=cost,
                      estimated_usage=estimated, output=result.content)
         return result.content
 
@@ -424,13 +436,14 @@ class AIRouter:
         return self._record(plan, purpose, outcome="skipped")
 
 
-def routed_chat(router: AIRouter, client: Any, messages: list, *, route: str, purpose: str) -> str:
-    """Send one fixed-route call (filter, translation) through the run's router and budgets.
+def routed_chat(router: AIRouter, client: Any, messages: list, *, route: str, purpose: str,
+                max_output_tokens: Optional[int] = None) -> str:
+    """Send one fixed-route call (filter, translation, query rewrite) through the run's router and budgets.
 
     Raises RoutingBlocked when no call is allowed, so existing failure handling applies.
     """
     choice = RouteChoice(route, route, [f"{purpose}_fixed_route"], "not_asked")
-    plan = router.plan(choice, lambda _cap: messages)
+    plan = router.plan(choice, lambda _cap: messages, max_output_tokens=max_output_tokens)
     content = router.execute(plan, client, purpose=purpose)
     if content is None:
         raise RoutingBlocked(f"AI routing made no model call: {', '.join(plan.reasons) or 'skip'}")

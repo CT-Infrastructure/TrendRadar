@@ -176,6 +176,10 @@ class AIRoutingSettings:
         for name in ("filter_route", "translation_route"):
             if raw.get(name, "lightweight") not in ROUTES:
                 raise ValueError(f"ai_routing.{name} must be one of {', '.join(ROUTES)}")
+        if raw.get("deep_requires_high_significance", True):
+            for name in ("fallback_route", "filter_route", "translation_route"):
+                if raw.get(name) == "deep":
+                    raise ValueError(f"ai_routing.{name} cannot be deep when high significance is required")
         period_scope = raw.get("period_scope", "day")
         if period_scope not in ("day", "schedule_period"):
             raise ValueError("ai_routing.period_scope must be day or schedule_period")

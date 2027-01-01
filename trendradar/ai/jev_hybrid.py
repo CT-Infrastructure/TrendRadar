@@ -19,6 +19,8 @@ from trendradar.ai.jev_shadow import ShadowObservation
 from trendradar.core.jev_config import HybridSettings, JevSettings, rollback_requested
 
 POLICY_VERSION = "headline-hybrid-1"
+# Accepted topics are binary matches. Only the Jev ledger stores the Noul probability.
+MATCH_GRADE = 1.0
 Mode = Literal["off", "shadow", "apply"]
 
 
@@ -60,11 +62,10 @@ class Verdict:
     kind: Literal["accept", "reject", "fallback"]
     reason: str
     tag_id: int | None = None
-    score: float | None = None
 
 
 def judge(observation: ShadowObservation | None, hybrid: HybridSettings,
-          active_tag_ids: set[int]) -> Verdict:
+          active_tag_ids: set[int], *, shadow: bool = False) -> Verdict:
     """Map one Jev observation to accept, reject or fallback. Threshold equality passes."""
     if observation is None:
         return Verdict("fallback", "no_decision")
@@ -72,7 +73,10 @@ def judge(observation: ShadowObservation | None, hybrid: HybridSettings,
         return Verdict("fallback", "abstain")
     if observation.outcome == "failed":
         return Verdict("fallback", f"error:{observation.error_code or 'unknown'}")
-    if observation.adapter_action != "apply":
+    # A shadow-mode client always returns fallback, even with valid answers.
+    # Simulate thresholds for those answers only in an observe-only plan.
+    simulated = shadow and observation.adapter_status == "success" and observation.adapter_action == "fallback"
+    if observation.adapter_action != "apply" and not simulated:
         return Verdict("fallback", "not_applied")
     relevance = observation.relevance_probability
     if observation.outcome == "unmatched":
@@ -88,7 +92,7 @@ def judge(observation: ShadowObservation | None, hybrid: HybridSettings,
     if (confidence is None or hybrid.tag_confidence_threshold is None
             or confidence < hybrid.tag_confidence_threshold):
         return Verdict("fallback", "low_tag_confidence")
-    return Verdict("accept", "confident_match", observation.category_tag_id, relevance)
+    return Verdict("accept", "confident_match", observation.category_tag_id)
 
 
 @dataclass
@@ -148,7 +152,7 @@ def build_plan(mode: Mode, reason: str, hybrid: HybridSettings, pending: Mapping
             if news_id not in canary.get(source_type, set()):
                 verdict = Verdict("fallback", "not_in_canary")
             else:
-                verdict = judge(seen.get(news_id), hybrid, tag_ids)
+                verdict = judge(seen.get(news_id), hybrid, tag_ids, shadow=mode == "shadow")
             plan.telemetry.add(verdict)
             if mode != "apply" or verdict.kind == "fallback":
                 plan.fallback_items[source_type].append(item)
@@ -156,7 +160,7 @@ def build_plan(mode: Mode, reason: str, hybrid: HybridSettings, pending: Mapping
             plan.decided_ids[source_type].append(news_id)
             if verdict.kind == "accept":
                 plan.results.append({"news_item_id": news_id, "tag_id": verdict.tag_id,
-                                     "relevance_score": verdict.score, "source_type": source_type})
+                                     "relevance_score": MATCH_GRADE, "source_type": source_type})
     return plan
 
 

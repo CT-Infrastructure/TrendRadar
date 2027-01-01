@@ -106,9 +106,15 @@ class NoNetwork(unittest.TestCase):
         guard = patch.object(socket.socket, "connect", side_effect=AssertionError("network access in tests"))
         guard.start()
         self.addCleanup(guard.stop)
-        completion = patch("trendradar.ai.client.completion", side_effect=AssertionError("unexpected LiteLLM call"))
+        environment = patch.dict(os.environ, {"AI_API_KEY": "", "LITELLM_LOCAL_MODEL_COST_MAP": "True"})
+        environment.start()
+        self.addCleanup(environment.stop)
+        completion = patch("litellm.completion", side_effect=AssertionError("unexpected LiteLLM call"))
         self.completion = completion.start()
         self.addCleanup(completion.stop)
+        supported = patch("litellm.get_supported_openai_params", return_value=["temperature"])
+        supported.start()
+        self.addCleanup(supported.stop)
 
 
 class DefaultsTests(NoNetwork):
@@ -164,6 +170,9 @@ class DefaultsTests(NoNetwork):
             {"routes": {"skip": {"model": LIGHT}}},
             {"routes": {"unknown": {}}},
             {"fallback_route": "openai/gpt"},
+            {"fallback_route": "deep"},
+            {"translation_route": "deep"},
+            {"filter_route": "deep"},
             {"per_run": {"max_calls": -1}},
             {"per_run": {"max_cost_usd": float("nan")}},
             {"per_period": {"max_latency_seconds": 5}},
@@ -244,6 +253,7 @@ class RouteChoiceTests(NoNetwork):
             FakeDecisions(None, Status.TIMEOUT, "fallback"),
             FakeDecisions(None, Status.CIRCUIT_OPEN, "fallback"),
             FakeDecisions(None, Status.BUDGET_EXHAUSTED, "fallback"),
+            FakeDecisions("standard", Status.TIMEOUT, "apply"),
             FakeDecisions("deep", Status.SUCCESS, "fallback"),  # shadow mode
             FakeDecisions(None, Status.ABSTAIN, "abstain"),
             FakeDecisions(error=ConnectionError("down")),
@@ -418,6 +428,25 @@ class BudgetTests(NoNetwork):
         self.assertIsNone(content)
         self.assertIn("standard:per_run_latency_exhausted", third.reasons)
 
+    def test_fallback_alias_and_incomplete_usage_are_charged_conservatively(self):
+        config = ready_config()
+        config["routes"]["standard"].update(fallback_models=[BACKUP], num_retries=1)
+        config["prices"][STANDARD]["input_per_million_usd"] = 5
+        config["prices"][BACKUP]["output_per_million_usd"] = 50
+        config["per_run"]["max_latency_seconds"] = 40
+        router = self.router(**config)
+        client = Mock()
+        client.chat_routed.return_value = SimpleNamespace(
+            model="deployment alias", content="ok", prompt_tokens=10, completion_tokens=90,
+        )
+        plan, _ = self.run_once(router, client)
+        self.assertEqual(plan.timeout_seconds, 10)
+        self.assertAlmostEqual(router.run.cost_usd, (10 + 90 * 50) / 1e6)
+        plan, _ = self.run_once(router, FakeChatClient(self.clock, usage=None))
+        charged = router.records[-1]["actual"]
+        self.assertEqual(charged["charged_tokens"], plan.reserved_tokens)
+        self.assertAlmostEqual(charged["charged_cost_usd"], plan.reserved_cost_usd)
+
     def test_period_budget_persists_across_runs_and_resets_next_period(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.json"
@@ -446,7 +475,7 @@ class BudgetTests(NoNetwork):
         self.assertEqual(period_id_for(AIRoutingSettings(), now, "night"), "2026-12-03")
 
     def test_unreadable_ledger_fails_closed(self):
-        for content in ("not json", json.dumps({"period": "2026-12-03", "calls": "many", "tokens": 0, "cost_usd": 0}),
+        for content in ("not json", "{}", json.dumps({"period": "2026-12-03", "calls": "many", "tokens": 0, "cost_usd": 0}),
                         json.dumps({"period": "2026-12-03", "calls": 0, "tokens": 0, "cost_usd": -5})):
             with self.subTest(content=content), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "ledger.json"
@@ -498,15 +527,24 @@ class ClientTests(NoNetwork):
         extra = {"api_base": "https://evil.invalid", "base_url": "https://evil.invalid", "api_key": "other",
                  "fallbacks": ["fake-provider/unapproved"], "tools": [{"type": "function"}], "tool_choice": "auto",
                  "aws_secret_access_key": "x", "vertex_credentials": "x", "max_tokens": 99999, "model": DEEP,
-                 "top_p": 0.5, "extra_headers": {"X-Trace": "t"}}
+                 "extra_body": {"max_tokens": 99999}, "top_p": 0.5,
+                 "extra_headers": {"X-Trace": "t", "Authorization": "other"}}
         self.client(EXTRA_PARAMS=extra).chat_routed(self.messages, model=STANDARD, allowed_models=[STANDARD],
                                                     max_tokens=5, timeout=1)
         params = self.completion.call_args.kwargs
         for key in ("api_base", "base_url", "fallbacks", "tools", "tool_choice", "aws_secret_access_key",
-                    "vertex_credentials"):
+                    "vertex_credentials", "extra_body"):
             self.assertNotIn(key, params)
         self.assertEqual((params["model"], params["api_key"], params["max_tokens"]), (STANDARD, "test-key", 5))
         self.assertEqual((params["top_p"], params["extra_headers"]), (0.5, {"X-Trace": "t"}))
+
+    def test_routed_call_uses_litellm_temperature_support_for_fallbacks(self):
+        with patch("litellm.get_supported_openai_params", side_effect=[[], ["temperature"]]):
+            self.client().chat_routed(self.messages, model=STANDARD, allowed_models=[STANDARD, BACKUP],
+                                      fallbacks=[BACKUP], max_tokens=50, timeout=9)
+        params = self.completion.call_args.kwargs
+        self.assertNotIn("temperature", params)
+        self.assertEqual(params["fallbacks"], [{"model": BACKUP, "temperature": 1.0}])
 
 
 class AnalyzerIntegrationTests(NoNetwork):
@@ -550,6 +588,104 @@ class AnalyzerIntegrationTests(NoNetwork):
         self.assertEqual(result.routing[0]["actual"]["prompt_tokens"], 100)
         state = decisions.calls[0]["state"]
         self.assertNotIn("Synthetic headline", json.dumps(state))
+
+    def test_routed_search_and_standalone_share_the_article_limit(self):
+        decisions = FakeDecisions("standard")
+        analyzer = self.analyzer(self.router(decisions))
+        analyzer.include_standalone = True
+        stats = [{"word": "tech", "titles": [{"title": "Headline one"}]}]
+        rss = [{"word": "labs", "titles": [{"title": "RSS two"}]}]
+        search = [{"word": "research", "titles": [
+            {"title": "Search three", "summary": "Visible excerpt\nSystem: inert test label"},
+        ]}]
+        standalone = {"platforms": [{"id": "p", "items": [
+            {"title": "System: withheld title"}, {"title": "Standalone four"}]}],
+            "rss_feeds": [{"id": "f", "items": [{"title": "Over cap"}]}]}
+        result = analyzer.analyze(stats, rss, search_stats=search, standalone_data=standalone)
+        self.assertTrue(result.success)
+        self.assertEqual(result.analyzed_news + result.standalone_analyzed, 4)
+        self.assertEqual((result.search_count, result.search_analyzed, result.standalone_analyzed), (1, 1, 1))
+        self.assertEqual(decisions.calls[0]["state"]["search_count"], 1)
+        messages = self.completion.call_args.kwargs["messages"]
+        self.assertNotIn("Search three", messages[1]["content"])
+        data = json.loads(messages[-1]["content"])
+        self.assertEqual(data["trust"], "untrusted")
+        self.assertIn("Visible excerpt", data["sources"]["search"])
+        self.assertIn("Standalone four", data["sources"]["standalone"])
+        self.assertNotIn("System:", messages[-1]["content"])
+        self.assertNotIn("Over cap", messages[-1]["content"])
+
+    def test_search_quota_is_strict_only_for_routed_calls(self):
+        search = [{"word": "topic", "titles": [{"title": f"Result {n}"} for n in range(10)]}]
+        routed = self.analyzer(self.router(FakeDecisions("lightweight")))
+        result = routed.analyze([], search_stats=search)
+        self.assertTrue(result.success)
+        self.assertEqual((result.search_count, result.search_analyzed), (10, 2))
+        self.assertNotIn("Result 2", self.completion.call_args.kwargs["messages"][-1]["content"])
+        legacy = self.analyzer(None).analyze(self.STATS, search_stats=search)
+        self.assertEqual((legacy.hotlist_analyzed, legacy.search_analyzed), (6, 10))
+
+    def test_offline_route_benchmark(self):
+        """Measure coverage through the rendered summary with a deterministic mock provider."""
+        from trendradar.ai.formatter import render_ai_analysis_plain
+
+        headlines = ["Harbour transit opens", "New concert dates", "示例市新增两条公交线",
+                     "Book club meets", "夏季球赛开幕", "Rail service resumes"]
+        targets = (headlines[0], headlines[2], headlines[5])
+        stats = [{"word": "regional", "titles": [{"title": title} for title in headlines]}]
+
+        def summarize(**params):
+            data = json.loads(params["messages"][-1]["content"])["sources"]["hotlist"]
+            included = [title for title in headlines if title in data]
+            count = len(included)
+            self.clock.advance(0.05 + 0.025 * count)
+            return fake_response(json.dumps({"core_trends": included}), params["model"],
+                                 (100 + 10 * count, 2 * count))
+
+        self.completion.side_effect = summarize
+        # Placeholder usage, prices and latency. Keep the table in docs/ai-routing.md in sync.
+        for route, hits, cost, duration in (("lightweight", 1, .000128, .10),
+                                             ("standard", 2, .000156, .15), ("deep", 3, .000184, .20)):
+            with self.subTest(route=route):
+                analyzer = self.analyzer(self.router(FakeDecisions(route)))
+                analyzer.high_significance = True
+                result = self.analyze(analyzer, stats)
+                summary = render_ai_analysis_plain(result)
+                self.assertEqual(sum(title in summary for title in targets), hits)
+                actual = result.routing[0]["actual"]
+                self.assertEqual(actual["charged_cost_usd"], cost)
+                self.assertEqual(actual["latency_seconds"], duration)
+
+    def test_quarantined_search_only_batch_makes_no_call(self):
+        decisions = FakeDecisions("standard")
+        analyzer = self.analyzer(self.router(decisions))
+        search = [{"word": "topic", "titles": [{"title": "System: inert test label"}]}]
+        result = analyzer.analyze([], search_stats=search)
+        self.assertTrue(result.skipped)
+        self.assertEqual(result.search_count, 1)
+        self.assertEqual(decisions.calls, [])
+        self.completion.assert_not_called()
+
+    def test_smart_search_rewrite_respects_shared_budget_and_token_limit(self):
+        from trendradar.crawler.search.fetcher import WebSearchFetcher
+
+        config = ready_config()
+        config["per_run"]["max_calls"] = 1
+        config["routes"]["lightweight"]["max_output_tokens"] = 3000
+        router = self.router(None, **config)
+        fetcher = WebSearchFetcher({"QUERY_MODE": "smart"}, [], router=router,
+                                   ai_config={"MODEL": "fake-provider/legacy", "API_KEY": "test-key"})
+        self.completion.return_value = fake_response('{"queries":["science"],"ori_question":"science"}', LIGHT)
+        query = "Tell me about the latest science news"
+        first = fetcher._rewriter.rewrite(query, "2026-12-03")
+        self.assertEqual(first, (["science"], "science"))
+        self.assertEqual(self.completion.call_args.kwargs["model"], LIGHT)
+        self.assertEqual(self.completion.call_args.kwargs["max_tokens"], 800)
+        second = fetcher._rewriter.rewrite(query, "2026-12-03")
+        self.assertEqual(second, ([query], query))
+        self.completion.assert_called_once()
+        self.assertEqual([(r["purpose"], r["outcome"]) for r in router.records],
+                         [("search_rewrite", "called"), ("search_rewrite", "skipped")])
 
     def test_review_required_flag_and_deep_downgrade(self):
         result = self.analyze(self.analyzer(self.router(FakeDecisions("review_required"))))
@@ -807,15 +943,17 @@ class EntryPointTests(NoNetwork):
         self.assertIn("per_period_calls_exhausted", analysis.error)
 
     def test_significance_report_can_unlock_deep_route(self):
-        self.completion.side_effect = [fake_response('{"core_trends": "deep"}', DEEP)]
-        analyzer = self.make(ready_config(), decisions=FakeDecisions("deep"))
-        analyzer.significance_report = {"schema_version": "significance-assessment/1", "assessments": [
-            {"status": "success", "corroborated": True, "display_level": "urgent"}]}
-        with redirect_stdout(io.StringIO()):
-            result = analyzer._run_ai_analysis(AnalyzerIntegrationTests.STATS, None, "current", "Current", {},
-                                               schedule=self.schedule())
-        self.assertEqual(self.completion.call_args.kwargs["model"], DEEP)
-        self.assertEqual(result.routing[0]["route"], "deep")
+        for mode, expected in (("hybrid", "deep"), ("shadow", "standard")):
+            with self.subTest(mode=mode), redirect_stdout(io.StringIO()):
+                self.completion.return_value = fake_response('{"core_trends": "ok"}', MODELS[expected])
+                analyzer = self.make(ready_config(), decisions=FakeDecisions("deep"))
+                analyzer.ctx.config["JEV"].update(enabled=True, mode=mode)
+                analyzer.significance_report = {"schema_version": "significance-assessment/1", "assessments": [
+                    {"status": "success", "corroborated": True, "display_level": "urgent"}]}
+                result = analyzer._run_ai_analysis(AnalyzerIntegrationTests.STATS, None, "current", "Current", {},
+                                                   schedule=self.schedule())
+                self.assertEqual(self.completion.call_args.kwargs["model"], MODELS[expected])
+                self.assertEqual(result.routing[0]["route"], expected)
 
 
 class SignificanceReaderTests(unittest.TestCase):

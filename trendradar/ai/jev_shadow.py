@@ -1,11 +1,4 @@
-"""Observe-only Jev headline classification that runs beside the LiteLLM AI filter.
-
-Nothing here feeds back into ranking, filtering, analyzed-news state or reports.
-Results go to a ShadowRecorder. The observation fields mirror the per-article
-decision contract proposed for issue #4 (PR #24), so a durable recorder can
-store them without translation. Until that contract is merged, the default
-recorder keeps observations in memory for the run.
-"""
+"""Screen and classify headlines for shadow evaluation and opt-in hybrid filtering."""
 
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -17,8 +10,10 @@ from typing import Any, Literal, Protocol
 from trendradar.ai.jev_client import (
     ChoiceQuestion, DecisionClient, DecisionResult, DecisionStatus, NoulQuestion, ScoreQuestion,
 )
+from trendradar.ai.jev_decisions import JevDecision, JevDecisionKey
+from trendradar.source_trust import screen_title
 
-POLICY_VERSION = "headline-shadow-1"
+POLICY_VERSION = "headline-shadow-2"
 PURPOSE = "headline_classification_shadow"
 OTHER_LABEL = "other"
 ABSTAIN_LABEL = "unsure"
@@ -37,7 +32,7 @@ _INSTRUCTIONS_GUARD = (
 
 @dataclass(frozen=True, kw_only=True)
 class ShadowObservation:
-    """One headline's shadow decision. Never consumed by the existing pipeline."""
+    """One headline's decision. Only the hybrid policy can apply it."""
     date: str
     source_type: Literal["hotlist", "rss"]
     source_id: str
@@ -74,17 +69,9 @@ class InMemoryShadowRecorder:
 
 
 class StorageShadowRecorder:
-    """Persist observations through the #4 ledger when it is available.
-
-    Requires ``trendradar.ai.jev_decisions`` and ``StorageManager.save_jev_decision``
-    from PR #24. ``available()`` reports whether both exist in this checkout.
-    """
+    """Persist audit records in the daily news database."""
 
     def __init__(self, storage: Any, *, model_version: str, ttl_seconds: int = 0):
-        from trendradar.ai.jev_decisions import JevDecision, JevDecisionKey
-
-        self._decision_type = JevDecision
-        self._key_type = JevDecisionKey
         self._storage = storage
         self._model_version = model_version
         # Shadow attempts are audit records. They are not reused as a cache by default.
@@ -92,14 +79,10 @@ class StorageShadowRecorder:
 
     @staticmethod
     def available(storage: Any) -> bool:
-        try:
-            import trendradar.ai.jev_decisions  # noqa: F401
-        except ImportError:
-            return False
         return callable(getattr(storage, "save_jev_decision", None))
 
     def record(self, observation: ShadowObservation) -> None:
-        key = self._key_type.for_article(
+        key = JevDecisionKey.for_article(
             date=observation.date, source_type=observation.source_type, source_id=observation.source_id,
             news_item_id=observation.news_item_id, title=observation.title,
             interests_file=observation.interests_file, interests_hash=observation.interests_hash,
@@ -107,9 +90,9 @@ class StorageShadowRecorder:
             model_version=self._model_version, policy_version=observation.policy_version, purpose=PURPOSE,
         )
         if observation.outcome in ("abstain", "failed"):
-            decision = self._decision_type(status=observation.outcome, error_code=observation.error_code)
+            decision = JevDecision(status=observation.outcome, error_code=observation.error_code)
         else:
-            decision = self._decision_type(
+            decision = JevDecision(
                 status=observation.outcome,
                 relevance_probability=observation.relevance_probability,
                 category_tag_id=observation.category_tag_id,
@@ -218,8 +201,14 @@ class JevShadowClassifier:
             tag_version=tag_version, model=context.model, policy_version=POLICY_VERSION,
         )
         try:
+            headline = screen_title(base["title"])
+            if headline is None:
+                # Let the existing filter handle the item under the same source policy.
+                return ShadowObservation(**base, outcome="failed", adapter_status="withheld",
+                                         adapter_action="fallback", error_code="invalid_request")
+            base["title"] = headline
             result = self._client.decide(
-                state={"headline": base["title"], "source": str(item.get("source_name") or ""),
+                state={"headline": headline, "source": screen_title(item.get("source_name")) or "",
                        "interests": interests},
                 questions=questions,
             )

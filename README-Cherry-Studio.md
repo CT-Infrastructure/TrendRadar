@@ -86,7 +86,7 @@ Then configure Cherry Studio with:
 
 ```text
 Type: streamableHttp
-URL: http://localhost:3333/mcp
+URL: http://127.0.0.1:3333/mcp
 ```
 
-This URL addresses a server on the same computer. Remote access requires a separately configured host and network connection; the default local endpoint is not a public service.
+The server listens locally by default. For shared access through a reverse proxy or SSH tunnel, see the [MCP user guide](mcp_doc/MCP_USER_GUIDE.md). You can enable HTTP Bearer authentication by setting `MCP_HTTP_TOKEN`.
