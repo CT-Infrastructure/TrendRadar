@@ -1,0 +1,9 @@
+{
+  "_note": "Synthetic evaluation taxonomy. Tag ids are immutable; list order is priority order (earlier = higher), matching the existing AI filter tie-break rule.",
+  "tags": [
+    {"id": 1, "tag": "AI & Semiconductors", "description": "AI models, chips, foundries, compute supply chains / 人工智能、芯片、算力供应链", "priority": 1},
+    {"id": 2, "tag": "Energy & Climate", "description": "Power grids, renewables, batteries, emissions policy / 电网、新能源、电池、减排政策", "priority": 2},
+    {"id": 3, "tag": "Public Health", "description": "Outbreaks, vaccines, hospitals, drug approvals / 疫情、疫苗、医院、药品审批", "priority": 3},
+    {"id": 4, "tag": "Markets & Macro", "description": "Central banks, inflation, rates, equity and bond markets / 央行、通胀、利率、股债市场", "priority": 4}
+  ]
+}

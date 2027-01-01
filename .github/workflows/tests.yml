@@ -90,12 +90,7 @@ jobs:
           UV_OFFLINE: "1"
         run: |
           mkdir -p benchmark-reports
-          if [ ! -f scripts/jev_benchmark.py ]; then
-            echo "scripts/jev_benchmark.py is not in this build (pending #27); skipping." | tee benchmark-reports/SKIPPED.txt
-            exit 0
-          fi
-          # The script refuses --live; every model answer is simulated from the fixture.
-          .venv/bin/python scripts/jev_benchmark.py \
+          .venv/bin/python scripts/jev_benchmark.py --jev-backend client \
             --json-out benchmark-reports/jev-benchmark.json \
             --markdown-out benchmark-reports/jev-benchmark.md
 

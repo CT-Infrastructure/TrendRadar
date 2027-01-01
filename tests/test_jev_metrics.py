@@ -75,6 +75,26 @@ class CounterTests(unittest.TestCase):
         self.assertIsNone(snap["drift"]["agreement_rate"])
         json.dumps(snap, allow_nan=False)
 
+    def test_app_ledger_counts_hits_and_misses_without_content(self):
+        from tests.test_jev_decisions import article, MATCH
+        from trendradar.storage.manager import StorageManager
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {jev_metrics.ENV_ENABLE: "true"}):
+            storage = StorageManager(backend_type="local", data_dir=folder)
+            ctx = AppContext({})
+            with patch("trendradar.context.get_storage_manager", return_value=storage):
+                manager = ctx.get_storage_manager()
+            try:
+                classify = Mock(return_value=MATCH)
+                for _ in range(2):
+                    self.assertEqual(manager.get_or_compute_jev_decision(article(), classify), MATCH)
+                classify.assert_called_once_with()
+                self.assertEqual(ctx.jev_metrics.snapshot()["cache"], {"hits": 1, "misses": 1})
+                self.assertIn("cache_hits=1 cache_misses=1", ctx.jev_metrics.summary_line())
+                self.assertNotIn("headline", json.dumps(ctx.jev_metrics.snapshot()))
+            finally:
+                manager.cleanup()
+
     def test_decision_counters(self):
         m = JevMetrics()
         m.record_decision(Status.SUCCESS, "apply", 0.1)

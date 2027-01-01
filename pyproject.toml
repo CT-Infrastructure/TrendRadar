@@ -1,24 +1,28 @@
 [project]
 name = "trendradar"
-version = "6.11.0"
+version = "6.13.0"
 description = "TrendRadar - Trending news aggregation and analysis"
 requires-python = ">=3.12"
 dependencies = [
     "requests==2.33.0",
+    "urllib3==2.8.1",   # imported directly by trendradar/crawler/public_http.py
+    "certifi==2026.11.20",
     "pytz==2026.1",
     "PyYAML==6.0.3",
-    "fastmcp==2.12.5",
-    "websockets==13.1",
+    "python-dotenv==1.2.4",
+    "fastmcp==4.2.10",
+    "starlette==1.10.0",
+    "websockets==15.0.1",
     "feedparser==6.0.12",
-    "boto3==1.42.76",
-    "litellm==1.82.6",
-    "json-repair==0.58.6",
+    "boto3==1.43.123",
+    "litellm==1.114.1",
+    "json-repair==0.60.1",
     "tenacity>=8.5.0,<10",
 ]
 
 [project.scripts]
 trendradar = "trendradar.__main__:main"
-trendradar-mcp = "mcp_server.server:run_server"
+trendradar-mcp = "mcp_server.server:main"
 
 [project.optional-dependencies]
 jev = ["typesafe-sdk==0.7.6"]

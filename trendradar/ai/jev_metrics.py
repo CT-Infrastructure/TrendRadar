@@ -69,6 +69,9 @@ class NullJevMetrics:
     def record_budget(self, used: int, limit: int) -> None:
         pass
 
+    def record_cache(self, hit: bool) -> None:
+        pass
+
     def record_agreement(self, agrees: bool) -> None:
         pass
 
@@ -101,6 +104,7 @@ class JevMetrics:
         self._statuses: Counter = Counter()
         self._actions: Counter = Counter()
         self._agreement: Counter = Counter()
+        self._cache: Counter = Counter()
         self._latencies: deque = deque(maxlen=sample_size)
         self._latency_count = 0
         self._latency_total = 0.0
@@ -131,6 +135,10 @@ class JevMetrics:
         with self._lock:
             self._budget_used, self._budget_limit = used, limit
 
+    def record_cache(self, hit: bool) -> None:
+        with self._lock:
+            self._cache["hits" if hit else "misses"] += 1
+
     def record_agreement(self, agrees: bool) -> None:
         """Shadow-vs-baseline comparison for one item. A falling agreement rate is drift."""
         with self._lock:
@@ -151,6 +159,7 @@ class JevMetrics:
             statuses = dict(sorted(self._statuses.items()))
             actions = dict(sorted(self._actions.items()))
             agreement = dict(self._agreement)
+            cache = {"hits": self._cache["hits"], "misses": self._cache["misses"]}
             sample = sorted(self._latencies)
             count, total, peak = self._latency_count, self._latency_total, self._latency_max
             used, limit = self._budget_used, self._budget_limit
@@ -176,6 +185,7 @@ class JevMetrics:
             "schema_version": SCHEMA_VERSION,
             "enabled": True,
             "availability": availability,
+            "cache": cache,
             "decisions": {
                 "calls": calls,
                 "successes": statuses.get("success", 0),
@@ -220,6 +230,8 @@ class JevMetrics:
             f"parse_errors={d['parse_errors']}", f"unavailable={d['unavailable']}",
             f"apply={a['apply']}", f"fallback={a['fallback']}",
         ]
+        if snap["cache"]["hits"] or snap["cache"]["misses"]:
+            parts.append(f"cache_hits={snap['cache']['hits']} cache_misses={snap['cache']['misses']}")
         if budget["used"] is not None:
             parts.append(f"budget={budget['used']}/{budget['limit']}")
         if lat["count"]:
