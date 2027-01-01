@@ -7,7 +7,8 @@ repo: "sansan0/TrendRadar"
 repo_slug_lower: "sansan0/trendradar"
 x_handle: "heysandev"
 site_base: "https://trendradar.sandev.cc"
-banner_src: "_image/banner.webp"
+banner_src: "docs/images/banner.png"
+banner_href: "https://github.com/CT-Infrastructure/TrendRadar"
 badge_colors:
   label: "34495E"
   neutral: "DDE7EF"
@@ -76,7 +77,7 @@ languages:
         ai-analysis: "#ai-分析推送v500-新增"
         docker: "#6-docker-部署"
         github-pages: "#网页部署"
-    banner_alt: "TrendRadar – News briefings tailored to your interests"
+    banner_alt: "TrendRadar by CompleteTech LLC – News briefings tailored to your interests"
     site_links:
       website: "🌐 官方网站"
       website_title: "TrendRadar 官方网站"
@@ -107,7 +108,7 @@ languages:
       split_notifications: true
       local: 本機執行
       names: {wework: 企業微信, personal-wechat: 個人微信, feishu: 飛書, dingtalk: 釘釘, email: 電子郵件, generic-webhook: 通用 Webhook}
-    banner_alt: "TrendRadar – 專為你的興趣打造的熱點新聞簡報"
+    banner_alt: "TrendRadar by CompleteTech LLC – 專為你的興趣打造的熱點新聞簡報"
     site_links:
       website: "🌐 官方網站"
       website_title: "TrendRadar 官方網站"
@@ -145,7 +146,7 @@ languages:
         ai-analysis: "#ai-analysis-push-v500-new"
         docker: "#6-docker-deployment"
         github-pages: "#web-deployment"
-    banner_alt: "TrendRadar – News briefings tailored to your interests"
+    banner_alt: "TrendRadar by CompleteTech LLC – News briefings tailored to your interests"
     site_links:
       website: "🌐 Official Website"
       website_title: "TrendRadar Official Website"
@@ -175,7 +176,7 @@ languages:
       notification: 알림
       local: 로컬 실행
       names: {email: 이메일, generic-webhook: 웹훅}
-    banner_alt: "TrendRadar – 관심사에 맞춘 뉴스 브리핑"
+    banner_alt: "TrendRadar by CompleteTech LLC – 관심사에 맞춘 뉴스 브리핑"
     site_links:
       website: "🌐 공식 웹사이트"
       website_title: "TrendRadar 공식 웹사이트"
@@ -207,7 +208,7 @@ languages:
       split_notifications: true
       local: ローカル実行
       names: {email: メール}
-    banner_alt: "TrendRadar – 興味に合わせたニュースブリーフィング"
+    banner_alt: "TrendRadar by CompleteTech LLC – 興味に合わせたニュースブリーフィング"
     site_links:
       website: "🌐 公式サイト"
       website_title: "TrendRadar 公式サイト"
@@ -239,7 +240,7 @@ languages:
       split_notifications: true
       local: Yerel çalıştırma
       names: {email: E-posta}
-    banner_alt: "TrendRadar – İlgi alanlarınıza göre haber özetleri"
+    banner_alt: "TrendRadar by CompleteTech LLC – İlgi alanlarınıza göre haber özetleri"
     site_links:
       website: "🌐 Resmî Web Sitesi"
       website_title: "TrendRadar Resmî Web Sitesi"
@@ -271,7 +272,7 @@ languages:
       split_notifications: true
       local: Локально
       names: {email: Почта}
-    banner_alt: "TrendRadar – Новостные сводки по вашим интересам"
+    banner_alt: "TrendRadar by CompleteTech LLC – Новостные сводки по вашим интересам"
     site_links:
       website: "🌐 Официальный сайт"
       website_title: "Официальный сайт TrendRadar"
@@ -303,7 +304,7 @@ languages:
       split_notifications: true
       local: Lokal starten
       names: {email: E-Mail}
-    banner_alt: "TrendRadar – Nachrichtenbriefings passend zu Ihren Interessen"
+    banner_alt: "TrendRadar by CompleteTech LLC – Nachrichtenbriefings passend zu Ihren Interessen"
     site_links:
       website: "🌐 Offizielle Website"
       website_title: "Offizielle TrendRadar-Website"

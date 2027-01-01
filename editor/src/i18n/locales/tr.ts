@@ -99,6 +99,8 @@ export const TR_DICT: Record<string, string> = {
   "A headline must match every required term to qualify for the group.": "Bir başlığın gruba dahil olabilmesi için tüm zorunlu terimlerle eşleşmesi gerekir.",
   "A headline satisfies the ordinary-term condition by matching any plain term or regular expression in the group.": "Bir başlık, gruptaki herhangi bir düz terim veya düzenli ifade ile eşleşerek sıradan terim koşulunu sağlar.",
   "A PROJECT BY": "PROJE GELİŞTİRİCİSİ",
+  "Built by CompleteTech LLC": "CompleteTech LLC tarafından geliştirildi",
+  "Built by CompleteTech LLC, based on TrendRadar by sansan0": "CompleteTech LLC tarafından, sansan0'ın TrendRadar projesi temel alınarak geliştirildi",
   "A topic result limit must be a positive integer. This setting is skipped.": "Konu sonuç limiti pozitif bir tam sayı olmalıdır. Bu ayar atlanır.",
   "A topic without an explicit name takes its display title from the first query.": "Açık bir adı olmayan konu, görünen başlığını ilk sorgudan alır.",
   "A topic-level domain block excludes the site from this topic.": "Konu düzeyindeki bir alan adı engeli, siteyi bu konudan hariç tutar.",

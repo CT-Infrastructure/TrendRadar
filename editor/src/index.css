@@ -1,5 +1,53 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/Poppins-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/Poppins-Medium.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/fonts/Poppins-SemiBold.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/JetBrainsMono-Medium.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/JetBrainsMono-Bold.woff2") format("woff2");
+}
+
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
@@ -17,75 +65,123 @@
   --color-brand-hover: var(--brand-primary-hover);
   --color-brand-soft: var(--brand-soft);
   --color-brand-border: var(--brand-border);
-  --color-accent-violet: var(--brand-violet);
+  --color-accent-indigo: var(--brand-indigo);
   --color-success: var(--status-success);
   --color-warning: var(--status-warning);
   --color-danger: var(--status-danger);
-  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "Source Han Sans SC", system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", "Cascadia Code", Menlo, Monaco, Consolas, monospace;
+  --font-sans: "Poppins", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "Source Han Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "Cascadia Code", Menlo, Monaco, Consolas, monospace;
+}
+
+/* Status utilities follow the CompleteTech brand palette: teal/emerald = success, amber = warning, red = error */
+@theme {
+  --color-teal-100: #DCFCE7;
+  --color-teal-200: #BBF7D0;
+  --color-teal-300: #6EE7B7;
+  --color-teal-400: #34D399;
+  --color-teal-500: #10A56F;
+  --color-teal-600: #067647;
+  --color-teal-700: #067647;
+  --color-teal-800: #05603A;
+  --color-teal-900: #054F31;
+  --color-emerald-100: #DCFCE7;
+  --color-emerald-200: #BBF7D0;
+  --color-emerald-300: #6EE7B7;
+  --color-emerald-400: #34D399;
+  --color-emerald-500: #10A56F;
+  --color-emerald-600: #067647;
+  --color-emerald-700: #067647;
+  --color-emerald-800: #05603A;
+  --color-emerald-900: #054F31;
+  --color-amber-100: #FFEDD5;
+  --color-amber-200: #FED7AA;
+  --color-amber-300: #FDBA74;
+  --color-amber-400: #FB923C;
+  --color-amber-500: #EA580C;
+  --color-amber-600: #B84A00;
+  --color-amber-700: #9A4A00;
+  --color-amber-800: #7C3A00;
+  --color-amber-900: #652E00;
+  --color-amber-950: #3A2210;
+  --color-red-100: #FFE4E6;
+  --color-red-200: #FECDD3;
+  --color-red-300: #FDA4AF;
+  --color-red-400: #FB7185;
+  --color-red-500: #E11D48;
+  --color-red-600: #BE123C;
+  --color-red-700: #BE123C;
+  --color-red-800: #9F1239;
+  --color-red-900: #881337;
 }
 
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  /* Aligned with TrendRadar Official Site (trendradar.sandev.cc) */
-  --bg-base: #fafbfc;
+  /* CompleteTech brand palette */
+  --bg-base: #F8FAFC;
   --bg-surface: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-subtle: #f4f6f9;
-  --bg-muted: #eef2f6;
-  --text-primary: #1d2433;
-  --text-secondary: #4b5563;
-  --text-muted: #64748b;
-  --border-default: rgba(15, 23, 42, 0.08);
-  --border-strong: rgba(15, 23, 42, 0.15);
+  --bg-subtle: #EEF2FF;
+  --bg-muted: #E2E8F0;
+  --text-primary: #0F172A;
+  --text-secondary: #1E293B;
+  --text-muted: #475569;
+  --border-default: rgba(71, 85, 105, 0.16);
+  --border-strong: #CBD5E1;
 
-  --brand-primary: #307da7;
-  --brand-primary-hover: #256f98;
-  --brand-sky: #4da8da;
-  --brand-violet: #7c6cf0;
-  --brand-soft: rgba(77, 168, 218, 0.09);
-  --brand-border: rgba(77, 168, 218, 0.28);
+  --brand-primary: #005ADD;
+  --brand-primary-hover: #1E3A8A;
+  --brand-solid: #005ADD;
+  --brand-solid-hover: #1E3A8A;
+  --brand-sky: #00A7FD;
+  --brand-gold: #FFC300;
+  --brand-indigo: #1E3A8A;
+  --brand-soft: #EEF2FF;
+  --brand-border: rgba(0, 90, 221, 0.28);
 
-  /* Workflow Stage Color Blocks (Collect: Blue / Analyze: Violet / Deliver: Green / System: Slate) */
-  --stage-collect-bar: #0ea5e9;
-  --stage-collect-solid: #0277bd;
-  --stage-collect-text: #0369a1;
-  --stage-collect-soft: #e6f4fd;
-  --stage-collect-chip: rgba(2, 132, 199, 0.11);
-  --stage-collect-border: rgba(2, 132, 199, 0.34);
-  --stage-collect-ring: rgba(2, 132, 199, 0.2);
+  /* Workflow Stage Color Blocks (Collect: Sky / Analyze: Royal / Deliver: Gold / System: Slate) */
+  --stage-collect-bar: #00A7FD;
+  --stage-collect-solid: #00A7FD;
+  --stage-collect-on-solid: #0F172A;
+  --stage-collect-text: #075985;
+  --stage-collect-soft: #E6F6FF;
+  --stage-collect-chip: rgba(0, 167, 253, 0.11);
+  --stage-collect-border: rgba(0, 167, 253, 0.42);
+  --stage-collect-ring: rgba(0, 167, 253, 0.24);
 
-  --stage-analyze-bar: #7c3aed;
-  --stage-analyze-solid: #6d28d9;
-  --stage-analyze-text: #6d28d9;
-  --stage-analyze-soft: #f0ebfe;
-  --stage-analyze-chip: rgba(124, 58, 237, 0.11);
-  --stage-analyze-border: rgba(124, 58, 237, 0.34);
-  --stage-analyze-ring: rgba(124, 58, 237, 0.2);
+  --stage-analyze-bar: #005ADD;
+  --stage-analyze-solid: #005ADD;
+  --stage-analyze-on-solid: #FFFFFF;
+  --stage-analyze-text: #005ADD;
+  --stage-analyze-soft: #EEF2FF;
+  --stage-analyze-chip: rgba(0, 90, 221, 0.1);
+  --stage-analyze-border: rgba(0, 90, 221, 0.34);
+  --stage-analyze-ring: rgba(0, 90, 221, 0.2);
 
-  --stage-deliver-bar: #16a34a;
-  --stage-deliver-solid: #15803d;
-  --stage-deliver-text: #15803d;
-  --stage-deliver-soft: #e6f7ed;
-  --stage-deliver-chip: rgba(22, 163, 74, 0.11);
-  --stage-deliver-border: rgba(22, 163, 74, 0.34);
-  --stage-deliver-ring: rgba(22, 163, 74, 0.2);
+  --stage-deliver-bar: #FFC300;
+  --stage-deliver-solid: #FFC300;
+  --stage-deliver-on-solid: #0F172A;
+  --stage-deliver-text: #0F172A;
+  --stage-deliver-soft: #FFF8DB;
+  --stage-deliver-chip: rgba(255, 195, 0, 0.16);
+  --stage-deliver-border: rgba(255, 195, 0, 0.7);
+  --stage-deliver-ring: rgba(255, 195, 0, 0.35);
 
   --stage-system-bar: #64748b;
   --stage-system-solid: #475569;
+  --stage-system-on-solid: #FFFFFF;
   --stage-system-text: #334155;
-  --stage-system-soft: #eef2f6;
+  --stage-system-soft: #F1F5F9;
   --stage-system-chip: rgba(71, 85, 105, 0.1);
   --stage-system-border: rgba(71, 85, 105, 0.3);
   --stage-system-ring: rgba(71, 85, 105, 0.16);
 
-  --nav-bg: rgba(250, 251, 252, 0.88);
-  --nav-border: rgba(0, 0, 0, 0.06);
+  --nav-bg: rgba(248, 250, 252, 0.88);
+  --nav-border: #E2E8F0;
 
-  --status-success: #0d9488;
-  --status-warning: #d97706;
-  --status-danger: #dc2626;
+  --status-success: #067647;
+  --status-warning: #9A4A00;
+  --status-danger: #BE123C;
 
   --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
@@ -96,63 +192,70 @@
 .dark,
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg-base: #0a0e17;
-  --bg-surface: #0f1522;
-  --bg-elevated: #141c2d;
-  --bg-subtle: #111827;
-  --bg-muted: #1b2436;
-  --text-primary: #e6edf3;
-  --text-secondary: #9ca3af;
-  --text-muted: #8b98a8;
-  --border-default: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  --bg-base: #0F172A;
+  --bg-surface: #1E293B;
+  --bg-elevated: #1E293B;
+  --bg-subtle: #273449;
+  --bg-muted: #2B384E;
+  --text-primary: #F1F5F9;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+  --border-default: rgba(148, 163, 184, 0.17);
+  --border-strong: #475569;
 
-  --brand-primary: #4da8da;
-  --brand-primary-hover: #6bc0ed;
-  --brand-sky: #6bc0ed;
-  --brand-violet: #8b7ff5;
-  --brand-soft: rgba(77, 168, 218, 0.14);
-  --brand-border: rgba(107, 192, 237, 0.3);
+  --brand-primary: #00A7FD;
+  --brand-primary-hover: #5CC8FF;
+  --brand-solid: #005ADD;
+  --brand-solid-hover: #0049B8;
+  --brand-sky: #00A7FD;
+  --brand-gold: #FFC300;
+  --brand-indigo: #7EA6FF;
+  --brand-soft: #0B2A52;
+  --brand-border: rgba(0, 167, 253, 0.36);
 
   /* Workflow Stage Color Blocks (Dark Mode) */
-  --stage-collect-bar: #38bdf8;
-  --stage-collect-solid: #0284c7;
-  --stage-collect-text: #7dd3fc;
-  --stage-collect-soft: rgba(56, 189, 248, 0.14);
-  --stage-collect-chip: rgba(56, 189, 248, 0.14);
-  --stage-collect-border: rgba(56, 189, 248, 0.38);
-  --stage-collect-ring: rgba(56, 189, 248, 0.24);
+  --stage-collect-bar: #00A7FD;
+  --stage-collect-solid: #00A7FD;
+  --stage-collect-on-solid: #0F172A;
+  --stage-collect-text: #5CC8FF;
+  --stage-collect-soft: rgba(0, 167, 253, 0.14);
+  --stage-collect-chip: rgba(0, 167, 253, 0.14);
+  --stage-collect-border: rgba(0, 167, 253, 0.4);
+  --stage-collect-ring: rgba(0, 167, 253, 0.24);
 
-  --stage-analyze-bar: #a78bfa;
-  --stage-analyze-solid: #7c3aed;
-  --stage-analyze-text: #c4b5fd;
-  --stage-analyze-soft: rgba(167, 139, 250, 0.15);
-  --stage-analyze-chip: rgba(167, 139, 250, 0.14);
-  --stage-analyze-border: rgba(167, 139, 250, 0.4);
-  --stage-analyze-ring: rgba(167, 139, 250, 0.24);
+  --stage-analyze-bar: #4D8DFF;
+  --stage-analyze-solid: #005ADD;
+  --stage-analyze-on-solid: #FFFFFF;
+  --stage-analyze-text: #A9C7FF;
+  --stage-analyze-soft: rgba(0, 90, 221, 0.26);
+  --stage-analyze-chip: rgba(0, 90, 221, 0.26);
+  --stage-analyze-border: rgba(77, 141, 255, 0.5);
+  --stage-analyze-ring: rgba(77, 141, 255, 0.26);
 
-  --stage-deliver-bar: #4ade80;
-  --stage-deliver-solid: #16a34a;
-  --stage-deliver-text: #86efac;
-  --stage-deliver-soft: rgba(74, 222, 128, 0.13);
-  --stage-deliver-chip: rgba(74, 222, 128, 0.13);
-  --stage-deliver-border: rgba(74, 222, 128, 0.38);
-  --stage-deliver-ring: rgba(74, 222, 128, 0.22);
+  --stage-deliver-bar: #FFC300;
+  --stage-deliver-solid: #FFC300;
+  --stage-deliver-on-solid: #0F172A;
+  --stage-deliver-text: #FFD65C;
+  --stage-deliver-soft: rgba(255, 195, 0, 0.12);
+  --stage-deliver-chip: rgba(255, 195, 0, 0.12);
+  --stage-deliver-border: rgba(255, 195, 0, 0.4);
+  --stage-deliver-ring: rgba(255, 195, 0, 0.22);
 
   --stage-system-bar: #94a3b8;
   --stage-system-solid: #475569;
+  --stage-system-on-solid: #FFFFFF;
   --stage-system-text: #cbd5e1;
   --stage-system-soft: rgba(148, 163, 184, 0.14);
   --stage-system-chip: rgba(148, 163, 184, 0.13);
   --stage-system-border: rgba(148, 163, 184, 0.34);
   --stage-system-ring: rgba(148, 163, 184, 0.2);
 
-  --nav-bg: rgba(10, 14, 23, 0.88);
-  --nav-border: rgba(255, 255, 255, 0.08);
+  --nav-bg: rgba(15, 23, 42, 0.88);
+  --nav-border: #334155;
 
-  --status-success: #2dd4bf;
-  --status-warning: #fbbf24;
-  --status-danger: #f87171;
+  --status-success: #34D399;
+  --status-warning: #FB923C;
+  --status-danger: #FB7185;
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
   --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.3);
@@ -183,20 +286,17 @@ body {
 }
 
 ::selection {
-  background: rgba(77, 168, 218, 0.22);
+  background: rgba(0, 90, 221, 0.22);
   color: inherit;
 }
 
 .dark ::selection {
-  background: rgba(77, 168, 218, 0.34);
+  background: rgba(0, 167, 253, 0.34);
 }
 
-/* Official brand gradient wordmark (matches trendradar.sandev.cc) */
-.tr-brand-gradient {
-  background: linear-gradient(120deg, #6bc0ed 0%, #4da8da 42%, #7c6cf0 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+/* Product name beside the CompleteTech mark */
+.tr-brand-name {
+  color: var(--text-primary);
 }
 
 /* Smooth Radix Collapsible transitions */
@@ -234,7 +334,7 @@ body {
   animation: collapsibleUp 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Subtle custom scrollbars matching official site */
+/* Subtle custom scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -324,13 +424,13 @@ body {
 /* Soft highlight pulse when linked navigation focuses a visual block */
 @keyframes focusRingPulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(77, 168, 218, 0.45);
+    box-shadow: 0 0 0 0 rgba(0, 90, 221, 0.45);
   }
   50% {
-    box-shadow: 0 0 0 4px rgba(77, 168, 218, 0.25);
+    box-shadow: 0 0 0 4px rgba(0, 90, 221, 0.25);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(77, 168, 218, 0);
+    box-shadow: 0 0 0 0 rgba(0, 90, 221, 0);
   }
 }
 
@@ -389,7 +489,7 @@ body {
 }
 
 .tr-focus-ring:focus-visible {
-  outline: 2px solid rgba(77, 168, 218, 0.5);
+  outline: 2px solid var(--brand-primary);
   outline-offset: 2px;
 }
 
@@ -402,7 +502,7 @@ textarea.tr-focus-ring:focus-visible,
 [role="combobox"].tr-focus-ring:focus-visible {
   outline: none;
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px rgba(77, 168, 218, 0.15);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 18%, transparent);
 }
 
 /* CodeMirror host styling */
@@ -420,35 +520,35 @@ textarea.tr-focus-ring:focus-visible,
 /* Visual value-changed line & gutter highlight when form/visual controls update source */
 @keyframes cmValueFlash {
   0% {
-    background-color: rgba(13, 148, 136, 0.24);
+    background-color: rgba(6, 118, 71, 0.24);
   }
   65% {
-    background-color: rgba(13, 148, 136, 0.14);
+    background-color: rgba(6, 118, 71, 0.14);
   }
   100% {
-    background-color: rgba(13, 148, 136, 0.08);
+    background-color: rgba(6, 118, 71, 0.08);
   }
 }
 
 .cm-editor .cm-line.cm-value-flash-line {
-  background-color: rgba(13, 148, 136, 0.14);
+  background-color: rgba(6, 118, 71, 0.14);
   box-shadow: inset 3px 0 0 var(--status-success);
   animation: cmValueFlash 2.4s ease-out;
 }
 
 .dark .cm-editor .cm-line.cm-value-flash-line {
-  background-color: rgba(45, 212, 191, 0.18);
+  background-color: rgba(52, 211, 153, 0.18);
   box-shadow: inset 3px 0 0 var(--status-success);
 }
 
 .cm-editor .cm-gutterElement.cm-value-flash-gutter {
-  background-color: rgba(13, 148, 136, 0.16);
+  background-color: rgba(6, 118, 71, 0.16);
   color: var(--status-success) !important;
   font-weight: 700;
 }
 
 .dark .cm-editor .cm-gutterElement.cm-value-flash-gutter {
-  background-color: rgba(45, 212, 191, 0.2);
+  background-color: rgba(52, 211, 153, 0.2);
   color: var(--status-success) !important;
   font-weight: 700;
 }

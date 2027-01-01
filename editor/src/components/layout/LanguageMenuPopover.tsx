@@ -154,7 +154,7 @@ export function LanguageMenuPopover({
                     className={cn(
                       'grid h-8 w-8 shrink-0 place-items-center rounded-lg border text-[11px] font-semibold tracking-tight transition-colors',
                       active
-                        ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white shadow-[var(--shadow-xs)]'
+                        ? 'border-[var(--brand-primary)] bg-[var(--brand-solid)] text-white shadow-[var(--shadow-xs)]'
                         : 'border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] group-hover:border-[var(--brand-border)] group-hover:text-[var(--brand-primary)]',
                     )}
                     aria-hidden="true"

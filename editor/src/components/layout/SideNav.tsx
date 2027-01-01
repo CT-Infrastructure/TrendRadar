@@ -13,6 +13,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
+import completeTechLogoDark from '@/assets/brand/complete-tech-logo-dark.svg'
+import completeTechLogoLight from '@/assets/brand/complete-tech-logo-light.svg'
 import { ConfigMenuPopover } from '@/components/layout/ConfigMenuPopover'
 import { InfoTooltip } from '@/components/ui/primitives'
 import { useT } from '@/i18n'
@@ -118,6 +120,7 @@ export function SideNav({
     issues,
     configData,
     lang,
+    theme,
     setExportOpen,
     setCommandOpen,
     persistenceError,
@@ -161,7 +164,7 @@ export function SideNav({
     >
       <div
         className={cn(
-          'tr-sidenav-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto overflow-x-hidden',
+          'tr-sidenav-scroll flex min-h-0 flex-1 flex-col space-y-2.5 overflow-y-auto overflow-x-hidden [&>*]:shrink-0',
           collapsed ? 'px-2' : 'pl-3 pr-2',
         )}
       >
@@ -270,8 +273,8 @@ export function SideNav({
                       'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
                       active
                         ? item.stage
-                          ? 'bg-[var(--stage-solid)] text-white shadow-[var(--shadow-xs)]'
-                          : 'bg-[var(--brand-primary)] text-white'
+                          ? 'bg-[var(--stage-solid)] text-[var(--stage-on-solid)] shadow-[var(--shadow-xs)]'
+                          : 'bg-[var(--brand-solid)] text-white'
                         : item.stage
                           ? 'bg-[var(--stage-soft)]/70 text-[var(--stage-text)] group-hover:bg-[var(--stage-soft)]'
                           : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] group-hover:text-[var(--text-primary)]',
@@ -297,7 +300,7 @@ export function SideNav({
                             <span
                               className={cn(
                                 'mr-1.5 font-mono text-xs',
-                                active ? 'font-bold opacity-90' : 'opacity-55',
+                                active ? 'font-bold opacity-90' : 'opacity-75',
                               )}
                             >
                               {item.step}
@@ -314,7 +317,7 @@ export function SideNav({
                                 'rounded-md px-1.5 py-0.5 font-mono text-[11px] leading-none',
                                 active
                                   ? item.stage
-                                    ? 'bg-[var(--stage-solid)] text-white'
+                                    ? 'bg-[var(--stage-solid)] text-[var(--stage-on-solid)]'
                                     : 'bg-[var(--brand-primary)]/15 text-[var(--brand-primary)]'
                                   : 'bg-[var(--bg-muted)] text-[var(--text-muted)]',
                               )}
@@ -331,6 +334,25 @@ export function SideNav({
             )
           })}
         </div>
+
+        {/* Company credit: sits at the end of the scroll area so it never takes space from the step list */}
+        {!collapsed && (
+          <a
+            href="https://www.complete.tech"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t('由 CompleteTech LLC 构建', 'Built by CompleteTech LLC')}
+            className="tr-focus-ring mt-auto self-center rounded-lg pt-2"
+          >
+            <img
+              src={theme === 'dark' ? completeTechLogoDark : completeTechLogoLight}
+              alt=""
+              width={176}
+              height={88}
+              className="h-[88px] w-[176px]"
+            />
+          </a>
+        )}
       </div>
 
       {/* Bottom Health Summary & Utility Actions */}

@@ -865,18 +865,18 @@ export function renderTrendRadarPreviewHtml(input: PreviewReportRenderInput): st
   const aiSuccess = Boolean(input.aiAnalysis && input.aiAnalysis.status === 'success')
   if (input.aiAnalysis && input.aiAnalysis.status === 'success') {
     const parts = [String(input.aiAnalysis.hotlistAnalyzed)]
-    aiTipRows.push({ label: '热榜新闻', value: `${input.aiAnalysis.hotlistAnalyzed} 条`, dotColor: '#818cf8' })
+    aiTipRows.push({ label: '热榜新闻', value: `${input.aiAnalysis.hotlistAnalyzed} 条`, dotColor: '#00A7FD' })
     if (input.aiAnalysis.includeRss) {
       parts.push(String(input.aiAnalysis.rssAnalyzed))
-      aiTipRows.push({ label: 'RSS 订阅', value: `${input.aiAnalysis.rssAnalyzed} 条`, dotColor: '#34d399' })
+      aiTipRows.push({ label: 'RSS 订阅', value: `${input.aiAnalysis.rssAnalyzed} 条`, dotColor: '#0081ED' })
     }
     if ((input.aiAnalysis.includeWebSearch && hasWebSearch) || input.aiAnalysis.searchAnalyzed > 0) {
       parts.push(String(input.aiAnalysis.searchAnalyzed))
-      aiTipRows.push({ label: '联网搜索', value: `${input.aiAnalysis.searchAnalyzed} 条`, dotColor: '#fbbf24' })
+      aiTipRows.push({ label: '联网搜索', value: `${input.aiAnalysis.searchAnalyzed} 条`, dotColor: '#FFC300' })
     }
     if (input.aiAnalysis.includeStandalone) {
       parts.push(String(input.aiAnalysis.standaloneAnalyzed))
-      aiTipRows.push({ label: '独立展示', value: `${input.aiAnalysis.standaloneAnalyzed} 条`, dotColor: '#38bdf8' })
+      aiTipRows.push({ label: '独立展示', value: `${input.aiAnalysis.standaloneAnalyzed} 条`, dotColor: '#94A3B8' })
     }
     const totalAnalyzed = parts.reduce((s, n) => s + Number(n), 0)
     aiValue = totalAnalyzed > 0 ? parts.join(' + ') : '0'
@@ -887,12 +887,12 @@ export function renderTrendRadarPreviewHtml(input: PreviewReportRenderInput): st
     aiTipRows.push({ label: '状态', value: '当前调度时段跳过分析', dotColor: '#94a3b8' })
   } else if (input.aiAnalysis?.status === 'unconfigured') {
     aiValue = '待配置'
-    aiTipRows.push({ label: '状态', value: '未配置模型密钥或调用失败', dotColor: '#f87171' })
+    aiTipRows.push({ label: '状态', value: '未配置模型密钥或调用失败', dotColor: '#FB7185' })
   } else {
     aiTipRows.push({ label: '状态', value: '可在 config.yaml 开启 ai_analysis', dotColor: '#94a3b8' })
   }
 
-  const modeTip = buildMetricTooltip('报告模式说明', [{ label: '当前模式', value: modeDisplay, dotColor: '#818cf8' }], {
+  const modeTip = buildMetricTooltip('报告模式说明', [{ label: '当前模式', value: modeDisplay, dotColor: '#00A7FD' }], {
     foot: modeDesc,
     align: 'left',
   })
@@ -900,20 +900,20 @@ export function renderTrendRadarPreviewHtml(input: PreviewReportRenderInput): st
     '报告生成时间',
     [
       { label: '完整时间', value: input.generatedTimeFull, dotColor: '#94a3b8' },
-      { label: '配置时区', value: input.timezoneLabel, dotColor: '#818cf8' },
+      { label: '配置时区', value: input.timezoneLabel, dotColor: '#00A7FD' },
     ],
     { foot: '数据统计截止至此时刻' },
   )
 
   const hotHitRate = input.hotlistTotal > 0 ? `${((hotNewsCount / input.hotlistTotal) * 100).toFixed(1)}%` : '--'
   const hotlistTipRows = [
-    { label: '关键词命中', value: `${hotNewsCount} 条`, dotColor: '#818cf8' },
+    { label: '关键词命中', value: `${hotNewsCount} 条`, dotColor: '#00A7FD' },
     { label: '抓取总标题', value: `${input.hotlistTotal} 条`, dotColor: '#94a3b8' },
-    { label: '筛选命中率', value: hotHitRate, dotColor: '#a5b4fc' },
+    { label: '筛选命中率', value: hotHitRate, dotColor: '#CBD5E1' },
     {
       label: '平台成功数',
       value: input.platformTotal > 0 ? `${platformSuccess} / ${input.platformTotal}` : '--',
-      dotColor: failedCount === 0 ? '#34d399' : '#fbbf24',
+      dotColor: failedCount === 0 ? '#34D399' : '#FB923C',
     },
   ]
 
@@ -921,20 +921,20 @@ export function renderTrendRadarPreviewHtml(input: PreviewReportRenderInput): st
   const rssTipRows =
     input.rssEnabled && input.rssSourceTotal > 0
       ? [
-          { label: '筛选命中', value: `${rssMatchedCount} 条`, dotColor: '#34d399' },
+          { label: '筛选命中', value: `${rssMatchedCount} 条`, dotColor: '#0081ED' },
           { label: '新鲜度保留', value: `${input.rssTotalCount} 条`, dotColor: '#94a3b8' },
-          { label: '筛选命中率', value: rssHitRate, dotColor: '#6ee7b7' },
-          { label: '订阅源状态', value: `${input.rssSourceTotal} / ${input.rssSourceTotal}`, dotColor: '#34d399' },
+          { label: '筛选命中率', value: rssHitRate, dotColor: '#CBD5E1' },
+          { label: '订阅源状态', value: `${input.rssSourceTotal} / ${input.rssSourceTotal}`, dotColor: '#34D399' },
         ]
       : [{ label: '当前状态', value: '未启用 RSS 订阅源', dotColor: '#94a3b8' }]
 
   const searchTipRows = [
-    { label: '精选入榜', value: `${searchMatchedCount} 条`, dotColor: '#fbbf24' },
+    { label: '精选入榜', value: `${searchMatchedCount} 条`, dotColor: '#FFC300' },
     ...(input.searchCandidateCount > searchMatchedCount
       ? [{ label: '质量漏斗前候选', value: `${input.searchCandidateCount} 条`, dotColor: '#94a3b8' }]
       : []),
-    { label: '本轮新增发现', value: `${searchNewCount} 条`, dotColor: '#fb7185' },
-    { label: '搜索主题状态', value: `${input.searchTopicTotal} / ${input.searchTopicTotal}`, dotColor: '#34d399' },
+    { label: '本轮新增发现', value: `${searchNewCount} 条`, dotColor: '#F1F5F9' },
+    { label: '搜索主题状态', value: `${input.searchTopicTotal} / ${input.searchTopicTotal}`, dotColor: '#34D399' },
   ]
 
   let headerBodyHtml = ''
@@ -944,9 +944,9 @@ export function renderTrendRadarPreviewHtml(input: PreviewReportRenderInput): st
     const newTip = buildMetricTooltip(
       '新增条目构成',
       [
-        { label: '热榜新增', value: `${input.totalNewCount} 条`, dotColor: '#818cf8' },
-        { label: 'RSS 新增', value: `${rssNewCount} 条`, dotColor: '#34d399' },
-        { label: '联网搜索新增', value: `${searchNewCount} 条`, dotColor: '#fbbf24' },
+        { label: '热榜新增', value: `${input.totalNewCount} 条`, dotColor: '#00A7FD' },
+        { label: 'RSS 新增', value: `${rssNewCount} 条`, dotColor: '#0081ED' },
+        { label: '联网搜索新增', value: `${searchNewCount} 条`, dotColor: '#FFC300' },
       ],
       { badge: `共 ${totalNew} 条`, foot: '按 热榜 + RSS + 联网搜索 顺序统计' },
     )
@@ -1027,8 +1027,8 @@ export function renderTrendRadarPreviewHtml(input: PreviewReportRenderInput): st
     const newTip8 = buildMetricTooltip(
       '新增热点构成',
       [
-        { label: '热榜新增', value: `${input.totalNewCount} 条`, dotColor: '#818cf8' },
-        { label: 'RSS 新增', value: `${rssNewCount} 条`, dotColor: '#34d399' },
+        { label: '热榜新增', value: `${input.totalNewCount} 条`, dotColor: '#00A7FD' },
+        { label: 'RSS 新增', value: `${rssNewCount} 条`, dotColor: '#0081ED' },
       ],
       { badge: `共 ${totalNew} 条`, foot: '按 热榜 + RSS 顺序统计' },
     )
@@ -1199,7 +1199,7 @@ export function renderTrendRadarPreviewHtml(input: PreviewReportRenderInput): st
 
   const emptyStateHtml = !hasPreviousContent
     ? `
-                <div style="text-align:center;padding:48px 24px;color:#64748b;">
+                <div style="text-align:center;padding:48px 24px;color:#475569;">
                     <div style="font-size:16px;font-weight:600;margin-bottom:8px;">当前配置下暂无可展示的报告内容</div>
                     <div style="font-size:13.5px;">请检查数据源开关（热榜 / RSS / 联网搜索）、display.regions 开关，或放宽关键词与过滤条件。</div>
                 </div>`
@@ -1241,6 +1241,7 @@ ${TRENDRADAR_REPORT_CSS}
                     </div>
                 </div>
             </div>
+            <div class="header-eyebrow">COMPLETETECH LLC</div>
             <div class="header-title">热点新闻分析</div>${headerBodyHtml}
         </div>
 
@@ -1259,10 +1260,9 @@ ${TRENDRADAR_REPORT_CSS}
 
         <div class="footer">
             <div class="footer-content">
-                由 <span class="project-name">TrendRadar</span> 生成 ·
-                <a href="https://github.com/sansan0/TrendRadar" target="_blank" rel="noopener noreferrer" class="footer-link">
-                    GitHub 开源项目
-                </a>
+                由 <a href="https://www.complete.tech" target="_blank" rel="noopener noreferrer" class="footer-link">CompleteTech LLC</a> 构建 · Innovation at Every Integration
+                <br>
+                基于 <a href="https://github.com/sansan0/TrendRadar" target="_blank" rel="noopener noreferrer" class="footer-link">sansan0 的 <span class="project-name">TrendRadar</span></a>
             </div>
         </div>
     </div>

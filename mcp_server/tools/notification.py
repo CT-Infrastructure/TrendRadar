@@ -638,9 +638,9 @@ def _markdown_to_simple_html(text: str) -> str:
 
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>TrendRadar Notification</title>
-<style>body{{font-family:sans-serif;padding:20px;max-width:800px;margin:0 auto}}
-a{{color:#1a73e8}}h1,h2,h3{{color:#333}}hr{{border:none;border-top:1px solid #ddd;margin:16px 0}}
-code{{background:#f5f5f5;padding:2px 6px;border-radius:3px}}</style>
+<style>body{{font-family:'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;color:#0F172A;padding:20px;max-width:800px;margin:0 auto}}
+a{{color:#005ADD}}h1,h2,h3{{color:#0F172A}}hr{{border:none;border-top:1px solid #E2E8F0;margin:16px 0}}
+code{{font-family:'JetBrains Mono', Consolas, Menlo, monospace;background:#EEF2FF;padding:2px 6px;border-radius:3px}}</style>
 </head><body>{html}</body></html>"""
 
 

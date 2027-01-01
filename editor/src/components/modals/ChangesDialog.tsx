@@ -237,7 +237,7 @@ function ChangeRow({
             className={cn(
               'inline-flex h-5 min-w-[26px] shrink-0 items-center justify-center rounded-md px-1.5 font-mono text-[11px] font-bold tabular-nums',
               isTopRow
-                ? 'bg-[var(--brand-primary)] text-white'
+                ? 'bg-[var(--brand-solid)] text-white'
                 : 'border border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]',
             )}
           >

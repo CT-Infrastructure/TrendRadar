@@ -1,0 +1,48 @@
+{
+ "outputs": {
+  "banner.png": {
+   "bytes": 131702,
+   "chips": [
+    {
+     "box": [
+      520,
+      243.0,
+      144.8,
+      38
+     ],
+     "kind": "attr",
+     "source": "manifest",
+     "text": "Python 3.12+"
+    },
+    {
+     "box": [
+      676.8,
+      243.0,
+      102.6,
+      38
+     ],
+     "kind": "attr",
+     "source": "license",
+     "text": "GPL-3.0"
+    }
+   ],
+   "fingerprint": "47822dceab0a80244d51aa5528cf13b42065473219cf4cf6bb8337868f13de63",
+   "icon_source": "brand-logo",
+   "px": [
+    2560,
+    720
+   ],
+   "repository_id": 1464636997,
+   "scale": 2,
+   "sha256": "5aa4658ad0547df48c68a9e546ab71141c06d4986f39c445b9659332cfb4c774",
+   "staged_description": {
+    "live_description_sha256": "399e5ecca386dda691591d0d3d46bca446dd5bb9c472b55c5efd240bcd5713a4",
+    "sha256": "841882e001d9d0ecd807c944058cea809a31e704ee4ab1713bedbd6c85ffbdb7",
+    "text": "TrendRadar with CompleteTech LLC changes: trending news, RSS and AI briefings in one report."
+   }
+  }
+ },
+ "schema": 1,
+ "skill_version": "1.0.0",
+ "standard": "ct-std-v1"
+}

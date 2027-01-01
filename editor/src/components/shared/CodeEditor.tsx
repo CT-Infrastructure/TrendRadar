@@ -15,7 +15,7 @@ import {
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { yaml } from '@codemirror/lang-yaml'
 import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror/language'
-import { oneDark } from '@codemirror/theme-one-dark'
+import { oneDarkTheme } from '@codemirror/theme-one-dark'
 import { tags } from '@lezer/highlight'
 import type { ThemeMode } from '@/lib/types'
 import { useT } from '@/i18n'
@@ -25,13 +25,25 @@ import { replaceTextareaText } from '@/lib/text-sections'
 
 const lightHighlight = HighlightStyle.define([
   { tag: tags.comment, color: '#64748b', fontStyle: 'italic' },
-  { tag: tags.propertyName, color: '#0369a1', fontWeight: '600' },
-  { tag: tags.string, color: '#0f766e' },
-  { tag: tags.number, color: '#b45309' },
-  { tag: tags.bool, color: '#7c3aed', fontWeight: '600' },
-  { tag: tags.null, color: '#6b7280' },
-  { tag: tags.keyword, color: '#7c3aed' },
+  { tag: tags.propertyName, color: '#005ADD', fontWeight: '600' },
+  { tag: tags.string, color: '#1E3A8A' },
+  { tag: tags.number, color: '#0369A1' },
+  { tag: tags.bool, color: '#001F3F', fontWeight: '600' },
+  { tag: tags.null, color: '#64748b' },
+  { tag: tags.keyword, color: '#001F3F' },
 ])
+
+const darkHighlight = HighlightStyle.define([
+  { tag: tags.comment, color: '#94A3B8', fontStyle: 'italic' },
+  { tag: tags.propertyName, color: '#00A7FD', fontWeight: '600' },
+  { tag: tags.string, color: '#CBD5E1' },
+  { tag: tags.number, color: '#FFC300' },
+  { tag: tags.bool, color: '#FFC300', fontWeight: '600' },
+  { tag: tags.null, color: '#94A3B8' },
+  { tag: tags.keyword, color: '#FFC300' },
+])
+
+const studioDarkTheme: Extension = [oneDarkTheme, syntaxHighlighting(darkHighlight)]
 
 const studioBaseTheme = EditorView.theme({
   '&': {
@@ -212,7 +224,7 @@ export function CodeEditor({
     ]
 
     extensions.push(settings.current.language.of(language === 'yaml' ? yaml() : []))
-    extensions.push(settings.current.theme.of(theme === 'dark' ? oneDark : syntaxHighlighting(lightHighlight)))
+    extensions.push(settings.current.theme.of(theme === 'dark' ? studioDarkTheme : syntaxHighlighting(lightHighlight)))
 
     const view = new EditorView({
       state: EditorState.create({
@@ -262,7 +274,7 @@ export function CodeEditor({
   useEffect(() => {
     viewRef.current?.dispatch({ effects: [
       settings.current.language.reconfigure(language === 'yaml' ? yaml() : []),
-      settings.current.theme.reconfigure(theme === 'dark' ? oneDark : syntaxHighlighting(lightHighlight)),
+      settings.current.theme.reconfigure(theme === 'dark' ? studioDarkTheme : syntaxHighlighting(lightHighlight)),
       settings.current.readOnly.reconfigure(EditorState.readOnly.of(readOnly)),
     ] })
   }, [language, theme, readOnly])

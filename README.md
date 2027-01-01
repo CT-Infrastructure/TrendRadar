@@ -2,8 +2,8 @@
 
 <!-- sync:banner:start -->
 <p align="center">
-  <a href="https://github.com/sansan0/TrendRadar" title="TrendRadar">
-    <img src="_image/banner.webp" alt="TrendRadar – News briefings tailored to your interests" width="100%">
+  <a href="https://github.com/CT-Infrastructure/TrendRadar" title="TrendRadar">
+    <img src="docs/images/banner.png" alt="TrendRadar by CompleteTech LLC – News briefings tailored to your interests" width="100%">
   </a>
 </p>
 <!-- sync:banner:end -->
@@ -67,9 +67,14 @@ Deploy in <strong>30 seconds</strong> — Say goodbye to endless scrolling, only
 </div>
 <!-- sync:lang-bar:end -->
 
-## English Edition — CT-Infrastructure
+> [!NOTE]
+> **Fork of [sansan0/TrendRadar](https://github.com/sansan0/TrendRadar)** with CompleteTech LLC changes. Our changes: [compare with upstream](https://github.com/CT-Infrastructure/TrendRadar/compare/sansan0:master...master). The upstream README follows in English; the upstream license applies.
 
-This fork uses English for its default documentation, configuration, setup tools, and generated report interface. It is based on [sansan0/TrendRadar](https://github.com/sansan0/TrendRadar); upstream authorship, acknowledgments, and the [GPL-3.0 license](LICENSE) are retained.
+## CompleteTech Edition
+
+This fork by CompleteTech LLC uses English for its default documentation, configuration, setup tools, and generated report interface. CompleteTech branding covers the configuration editor, the generated HTML reports and emails, and this README; the product name, commands, and configuration keys are unchanged. The CompleteTech names and logos are reserved brand assets, described in [BRAND_ASSETS.md](BRAND_ASSETS.md).
+
+This fork is based on [sansan0/TrendRadar](https://github.com/sansan0/TrendRadar); upstream authorship, acknowledgments, and the [GPL-3.0 license](LICENSE) are retained.
 
 ### Run this edition
 
@@ -4146,3 +4151,21 @@ GPL-3.0 License
 [🔝 Back to Top](#trendradar)
 
 </div>
+
+<!-- showcase:credit:start -->
+<!-- generated-by: github-showcase-skill v=1.0.0 std=ct-std-v1 -->
+<p align="center"><sub>README styled with <a href="https://github.com/CompleteTech-Skills/github-showcase-skill">github-showcase-skill</a> by CompleteTech LLC · <a href="https://github.com/CompleteTech-Skills/github-showcase-skill#quick-start">Get the skill</a></sub></p>
+<!-- showcase:credit:end -->
+
+<!-- showcase:footer:start -->
+<p align="center">
+  <a href="https://www.complete.tech">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/CompleteTech-Skills/github-showcase-skill/main/assets/brand/logo-dark.png">
+      <img src="https://raw.githubusercontent.com/CompleteTech-Skills/github-showcase-skill/main/assets/brand/logo.png" alt="CompleteTech LLC" width="200">
+    </picture>
+  </a>
+  <br>
+  Built by <a href="https://www.complete.tech">CompleteTech LLC</a> · Innovation at Every Integration
+</p>
+<!-- showcase:footer:end -->

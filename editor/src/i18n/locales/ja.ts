@@ -99,6 +99,8 @@ export const JA_DICT: Record<string, string> = {
   "A headline must match every required term to qualify for the group.": "見出しがグループに一致するには、すべての必須ワードを含む必要があります。",
   "A headline satisfies the ordinary-term condition by matching any plain term or regular expression in the group.": "グループ内のいずれかの通常ワードまたは正規表現に一致すると、通常ワード条件を満たします。",
   "A PROJECT BY": "開発元",
+  "Built by CompleteTech LLC": "CompleteTech LLC が構築",
+  "Built by CompleteTech LLC, based on TrendRadar by sansan0": "CompleteTech LLC が構築（sansan0 の TrendRadar をベースに開発）",
   "A topic result limit must be a positive integer. This setting is skipped.": "トピックの結果上限は正の整数である必要があります。この設定はスキップされます。",
   "A topic without an explicit name takes its display title from the first query.": "明示的な名前がないトピックは、最初のクエリを表示タイトルとして使用します。",
   "A topic-level domain block excludes the site from this topic.": "トピック単位のドメインブロックは、そのトピックから該当サイトを除外します。",

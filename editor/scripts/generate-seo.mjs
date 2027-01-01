@@ -38,17 +38,18 @@ const enHtml = `<!doctype html>
     <title>TrendRadar Visual Config Studio | Online config.yaml, Keyword Rules &amp; Schedule Editor</title>
     <meta
       name="description"
-      content="Official browser-based visual configuration studio for TrendRadar. Edit and validate config.yaml, frequency_words.txt keyword DSL rules, search_queries.txt web search topics, timeline.yaml 7x24h push schedules, and AI prompts locally with zero data uploads."
+      content="Browser-based visual configuration studio for TrendRadar. Edit and validate config.yaml, frequency_words.txt keyword DSL rules, search_queries.txt web search topics, timeline.yaml 7x24h push schedules, and AI prompts locally with zero data uploads."
     />
     <meta
       name="keywords"
       content="TrendRadar, TrendRadar Config Editor, TrendRadar Visual Config Studio, config.yaml generator, frequency_words.txt, search_queries.txt, timeline.yaml, news aggregator config, RSS feed editor, AI news filter, MCP Server"
     />
-    <meta name="author" content="sansan0 / TrendRadar" />
+    <meta name="author" content="CompleteTech LLC; based on TrendRadar by sansan0" />
     <meta name="application-name" content="TrendRadar Visual Config Studio" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
-    <meta name="theme-color" content="#307da7" />
+    <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0F172A" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
 
     <!-- Canonical & Multilingual Alternates -->
@@ -58,6 +59,7 @@ const enHtml = `<!doctype html>
     <link rel="alternate" hreflang="x-default" href="${SITE_URL}" />
 
     <!-- App Icons (Shared with root build for GitHub Pages subpath compatibility) -->
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="64x64" href="../favicon-64x64.png" />
     <link rel="shortcut icon" href="../favicon.ico" />
@@ -106,7 +108,7 @@ const enHtml = `<!doctype html>
             "inLanguage": "en",
             "isAccessibleForFree": true,
             "license": "https://opensource.org/licenses/GPL-3.0",
-            "description": "Official client-side visual configuration studio for TrendRadar supporting step-by-step Guided Mode and side-by-side Pro Mode for config.yaml, frequency_words.txt, search_queries.txt, timeline.yaml, and AI prompt templates.",
+            "description": "Client-side visual configuration studio for TrendRadar supporting step-by-step Guided Mode and side-by-side Pro Mode for config.yaml, frequency_words.txt, search_queries.txt, timeline.yaml, and AI prompt templates.",
             "author": {
               "@type": "Person",
               "@id": "https://sandev.cc/#person",
@@ -180,25 +182,29 @@ const enHtml = `<!doctype html>
         max-width: 52rem;
         margin: 8vh auto;
         padding: 1.5rem;
-        font-family: system-ui, -apple-system, sans-serif;
+        font-family: "Poppins", system-ui, -apple-system, sans-serif;
         line-height: 1.7;
-        color: #4b5563;
+        color: #475569;
         opacity: 0;
         animation: trSeoFallbackReveal 0.2s ease 0.45s forwards;
       }
       .dark .tr-seo-shell {
-        color: #9ca3af;
+        color: #94A3B8;
       }
       .tr-seo-shell h1 {
         font-size: 1.5rem;
         margin: 0 0 0.75rem;
-        color: #1d2433;
+        font-weight: 600;
+        color: #0F172A;
       }
       .dark .tr-seo-shell h1 {
-        color: #e6edf3;
+        color: #F1F5F9;
       }
       .tr-seo-shell a {
-        color: #307da7;
+        color: #005ADD;
+      }
+      .dark .tr-seo-shell a {
+        color: #00A7FD;
       }
     </style>
 
@@ -225,7 +231,7 @@ const enHtml = `<!doctype html>
       <main class="tr-seo-shell">
         <h1>TrendRadar Visual Config Studio</h1>
         <p>
-          Official client-side visual configuration studio for <strong>TrendRadar</strong> — configure hotlist platforms, RSS feeds, scheduled web search, keyword DSL rules, AI semantic filtering, multi-channel notifications, and 7x24h push timelines directly in your browser with zero server uploads.
+          Client-side visual configuration studio for <strong>TrendRadar</strong> — configure hotlist platforms, RSS feeds, scheduled web search, keyword DSL rules, AI semantic filtering, multi-channel notifications, and 7x24h push timelines directly in your browser with zero server uploads.
         </p>
         <h2>Supported Configuration Files</h2>
         <ul>
@@ -241,6 +247,9 @@ const enHtml = `<!doctype html>
           <a href="https://trendradar.sandev.cc/en/docs/quick-start/">Quick Start Docs</a> ·
           <a href="https://github.com/sansan0/TrendRadar">GitHub (sansan0/TrendRadar)</a> ·
           <a href="https://sandev.cc/">Author Blog (sandev.cc)</a>
+        </p>
+        <p>
+          Built by <a href="https://www.complete.tech">CompleteTech LLC</a>, based on TrendRadar by sansan0
         </p>
       </main>
     </div>
@@ -315,9 +324,9 @@ fs.writeFileSync(path.join(distDir, 'sitemap.xml'), sitemapXml, 'utf8')
 // 4. llms.txt — structured Markdown index for Generative Engine Optimization (GEO / LLMs)
 const llmsTxt = `# TrendRadar Visual Config Studio (TrendRadar 可视化配置编辑器)
 
-> Official browser-based visual configuration studio for TrendRadar — an open-source AI-powered news aggregation, filtering, web search, and multi-channel push notification tool.
+> Browser-based visual configuration studio for TrendRadar — an open-source AI-powered news aggregation, filtering, web search, and multi-channel push notification tool.
 
-TrendRadar 可视化配置编辑器是 TrendRadar 开源项目的官方纯前端在线配置工作台，100% 在本地浏览器运行，零服务器上传，支持独立中/英文入口、新手分步引导模式（Guided Mode）与双栏源码联动专业模式（Pro Mode）。
+TrendRadar 可视化配置编辑器是 TrendRadar 开源项目的纯前端在线配置工作台，100% 在本地浏览器运行，零服务器上传，支持独立中/英文入口、新手分步引导模式（Guided Mode）与双栏源码联动专业模式（Pro Mode）。
 
 - Live Web App (中文): ${SITE_URL}
 - Live Web App (English): ${EN_SITE_URL}

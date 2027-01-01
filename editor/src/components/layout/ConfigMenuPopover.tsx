@@ -93,8 +93,8 @@ export function ConfigMenuPopover({
               'tr-focus-ring group relative inline-flex w-full items-center justify-center rounded-xl border text-xs font-semibold transition-all duration-200 cursor-pointer',
               collapsed ? 'h-9 px-0' : 'gap-1.5 px-2.5 py-2',
               open
-                ? '-translate-y-px border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white shadow-[0_8px_18px_-6px_rgba(48,125,167,0.5)]'
-                : 'border-[var(--border-default)] bg-[var(--bg-base)] text-[var(--text-secondary)] hover:-translate-y-px hover:border-[var(--brand-primary)]/55 hover:bg-[var(--brand-soft)] hover:text-[var(--brand-primary)] hover:shadow-[0_6px_14px_-6px_rgba(48,125,167,0.32)]',
+                ? '-translate-y-px border-[var(--brand-primary)] bg-[var(--brand-solid)] text-white shadow-[0_8px_18px_-6px_rgba(0,90,221,0.5)]'
+                : 'border-[var(--border-default)] bg-[var(--bg-base)] text-[var(--text-secondary)] hover:-translate-y-px hover:border-[var(--brand-primary)]/55 hover:bg-[var(--brand-soft)] hover:text-[var(--brand-primary)] hover:shadow-[0_6px_14px_-6px_rgba(0,90,221,0.32)]',
             )}
           >
             <Layers
@@ -112,7 +112,7 @@ export function ConfigMenuPopover({
                       'rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums transition-colors',
                       open
                         ? 'bg-white/22 text-white'
-                        : 'bg-[var(--brand-soft)] text-[var(--brand-primary)] group-hover:bg-[var(--brand-primary)] group-hover:text-white',
+                        : 'bg-[var(--brand-soft)] text-[var(--brand-primary)] group-hover:bg-[var(--brand-solid)] group-hover:text-white',
                     )}
                   >
                     {dirtyFiles.length}
@@ -188,7 +188,7 @@ export function ConfigMenuPopover({
             onClick={() => runAction(() => openImportDialog('remote'))}
             className="tr-focus-ring group flex w-full items-start gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-left transition-all duration-150 hover:border-[var(--brand-border)] hover:bg-[var(--brand-soft)]/70 cursor-pointer"
           >
-            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-primary)] transition-colors duration-150 group-hover:bg-[var(--brand-primary)] group-hover:text-white">
+            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-primary)] transition-colors duration-150 group-hover:bg-[var(--brand-solid)] group-hover:text-white">
               <CloudDownload className="h-3.5 w-3.5" />
             </span>
             <span className="grid min-w-0 gap-0.5">
@@ -206,7 +206,7 @@ export function ConfigMenuPopover({
             onClick={() => runAction(() => openImportDialog('local'))}
             className="tr-focus-ring group flex w-full items-start gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-left transition-all duration-150 hover:border-[var(--brand-border)] hover:bg-[var(--brand-soft)]/70 cursor-pointer"
           >
-            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--bg-subtle)] text-[var(--text-secondary)] transition-colors duration-150 group-hover:bg-[var(--brand-primary)] group-hover:text-white">
+            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--bg-subtle)] text-[var(--text-secondary)] transition-colors duration-150 group-hover:bg-[var(--brand-solid)] group-hover:text-white">
               <Upload className="h-3.5 w-3.5" />
             </span>
             <span className="grid min-w-0 gap-0.5">
@@ -227,7 +227,7 @@ export function ConfigMenuPopover({
             aria-label={t('导出全部配置', 'Export all configuration')}
             className="tr-focus-ring group flex w-full items-start gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-left transition-all duration-150 hover:border-[var(--brand-border)] hover:bg-[var(--brand-soft)]/70 cursor-pointer"
           >
-            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-primary)] transition-colors duration-150 group-hover:bg-[var(--brand-primary)] group-hover:text-white">
+            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-primary)] transition-colors duration-150 group-hover:bg-[var(--brand-solid)] group-hover:text-white">
               <Download className="h-3.5 w-3.5" />
             </span>
             <span className="grid min-w-0 flex-1 gap-0.5">
@@ -245,7 +245,7 @@ export function ConfigMenuPopover({
                     />
                   )}
                   {dirtyFiles.length > 0 && (
-                    <span className="rounded-full bg-[var(--brand-soft)] px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-[var(--brand-primary)] group-hover:bg-[var(--brand-primary)] group-hover:text-white transition-colors">
+                    <span className="rounded-full bg-[var(--brand-soft)] px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-[var(--brand-primary)] group-hover:bg-[var(--brand-solid)] group-hover:text-white transition-colors">
                       {dirtyFiles.length}
                     </span>
                   )}
@@ -262,7 +262,7 @@ export function ConfigMenuPopover({
             onClick={() => runAction(() => setVersionsOpen(true))}
             className="tr-focus-ring group flex w-full items-start gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-left transition-all duration-150 hover:border-[var(--brand-border)] hover:bg-[var(--brand-soft)]/70 cursor-pointer"
           >
-            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--bg-subtle)] text-[var(--text-secondary)] transition-colors duration-150 group-hover:bg-[var(--brand-primary)] group-hover:text-white">
+            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--bg-subtle)] text-[var(--text-secondary)] transition-colors duration-150 group-hover:bg-[var(--brand-solid)] group-hover:text-white">
               <Save className="h-3.5 w-3.5" />
             </span>
             <span className="grid min-w-0 flex-1 gap-0.5">
@@ -271,7 +271,7 @@ export function ConfigMenuPopover({
                   {t('保存与切换方案', 'Save & Switch Setups')}
                 </strong>
                 {snapshots.length > 0 && (
-                  <span className="rounded-full bg-[var(--brand-soft)] px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-[var(--brand-primary)] group-hover:bg-[var(--brand-primary)] group-hover:text-white transition-colors">
+                  <span className="rounded-full bg-[var(--brand-soft)] px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-[var(--brand-primary)] group-hover:bg-[var(--brand-solid)] group-hover:text-white transition-colors">
                     {snapshots.length}
                   </span>
                 )}

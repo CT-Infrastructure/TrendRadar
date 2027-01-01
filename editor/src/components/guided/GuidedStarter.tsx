@@ -127,7 +127,7 @@ export function GuidedStarter() {
                 className={cn(
                   'tr-focus-ring inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer',
                   active
-                    ? 'border-[var(--stage-solid)] bg-[var(--stage-solid)] text-white shadow-[0_4px_10px_-4px_var(--stage-ring)]'
+                    ? 'border-[var(--stage-solid)] bg-[var(--stage-solid)] text-[var(--stage-on-solid)] shadow-[0_4px_10px_-4px_var(--stage-ring)]'
                     : 'border-transparent bg-[var(--stage-soft)]/55 text-[var(--stage-text)] hover:border-[var(--stage-border)] hover:bg-[var(--stage-soft)]',
                 )}
               >

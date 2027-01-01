@@ -44,6 +44,7 @@ import {
   X_PROFILE_URL,
 } from '@/lib/presets'
 import { extractSecrets, sanitizeConfigYaml } from '@/lib/exporter'
+import completeTechMark from '@/assets/brand/complete-tech-mark.svg'
 import { cn, copyToClipboard } from '@/lib/utils'
 import { GUIDED_STEPS, STAGE_FOR_SECTION, stageStyleVars } from '@/lib/workflow-stages'
 import { useEditor } from '@/store/editor-store'
@@ -316,8 +317,8 @@ export function TopNavBar({
   }
 
   return (
-    <header className="sticky top-0 z-[1100] h-14 w-full border-b border-[var(--nav-border)] bg-[var(--nav-bg)] backdrop-blur-xl transition-colors">
-      <div className="mx-auto flex h-full max-w-[1680px] items-center justify-between gap-2 px-3 sm:px-5 xl:grid xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:gap-3">
+    <header className="sticky top-0 z-[1100] h-24 w-full lg:h-14 border-b border-[var(--nav-border)] bg-[var(--nav-bg)] backdrop-blur-xl transition-colors">
+      <div className="mx-auto flex h-full max-w-[1680px] items-center justify-between gap-2 px-3 max-lg:flex-wrap max-lg:content-center sm:px-5 xl:grid xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:gap-3">
         {/* Left Zone: Brand Lockup + Single Clean "导航" Hover Dropdown */}
         <div className="flex items-center gap-2 min-w-0 xl:justify-self-start">
           {workspaceMode === 'guided' && (
@@ -338,7 +339,8 @@ export function TopNavBar({
             className="flex items-center gap-2 no-underline shrink-0"
             title={t('访问 TrendRadar 官网 (trendradar.sandev.cc)', 'Visit TrendRadar Website')}
           >
-            <span className="tr-brand-gradient text-[18px] font-bold tracking-[-0.02em]">
+            <img src={completeTechMark} alt="CompleteTech LLC" width={32} height={32} className="h-8 w-8 shrink-0" />
+            <span className="tr-brand-name text-[18px] font-semibold tracking-[-0.02em]">
               TrendRadar
             </span>
           </a>
@@ -348,16 +350,16 @@ export function TopNavBar({
             href={`${SANDEV_URL}/`}
             target="_blank"
             rel="noopener noreferrer"
-            className="group relative hidden md:inline-grid min-h-[32px] grid-cols-[20px_auto_16px] items-center gap-1.5 rounded-[9px] border border-[rgba(77,168,218,0.16)] bg-[rgba(77,168,218,0.04)] px-1.5 py-1 text-[var(--text-secondary)] no-underline transition-all hover:-translate-y-px hover:border-[rgba(77,168,218,0.32)] hover:bg-[rgba(77,168,218,0.1)] hover:text-[var(--brand-primary)] dark:border-white/10 dark:bg-white/[0.025]"
+            className="group relative hidden md:inline-grid min-h-[32px] grid-cols-[20px_auto_16px] items-center gap-1.5 rounded-[9px] border border-[var(--brand-border)] bg-[var(--brand-soft)]/50 px-1.5 py-1 text-[var(--text-secondary)] no-underline transition-all hover:-translate-y-px hover:border-[var(--brand-primary)]/50 hover:bg-[var(--brand-soft)] hover:text-[var(--brand-primary)] dark:border-white/10 dark:bg-white/[0.025]"
           >
             <SansanBrandMark className="h-5 w-5" />
             <span className="grid gap-0.5 leading-none">
-              <small className="text-[7.5px] font-semibold tracking-[0.09em] opacity-60 uppercase">
+              <small className="text-[7.5px] font-semibold tracking-[0.09em] opacity-80 uppercase">
                 {t('项目来自', 'A PROJECT BY')}
               </small>
               <strong className="text-[11.5px] font-semibold">sansan</strong>
             </span>
-            <span className="grid h-4 w-4 place-items-center rounded-[5px] bg-[rgba(77,168,218,0.08)] opacity-65 group-hover:opacity-100 transition-opacity">
+            <span className="grid h-4 w-4 place-items-center rounded-[5px] bg-[var(--brand-soft)] opacity-65 group-hover:opacity-100 transition-opacity">
               <ExternalLink className="h-2.5 w-2.5" />
             </span>
             <span className="pointer-events-none invisible absolute left-1/2 top-[calc(100%+9px)] z-[1300] grid -translate-x-1/2 -translate-y-1 gap-0.5 rounded-lg border border-white/10 bg-[#0f172a]/95 px-3 py-2 text-slate-100 opacity-0 shadow-xl transition-all group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 whitespace-nowrap">
@@ -392,12 +394,13 @@ export function TopNavBar({
                   linksOpen && 'bg-[var(--bg-muted)] text-[var(--text-primary)]',
                 )}
                 aria-expanded={linksOpen}
+                aria-label={t('导航', 'Links')}
               >
                 <Compass className="h-4 w-4 shrink-0" />
-                <span>{t('导航', 'Links')}</span>
+                <span className="max-[389px]:hidden">{t('导航', 'Links')}</span>
                 <ChevronDown
                   className={cn(
-                    'h-3.5 w-3.5 shrink-0 transition-transform duration-180',
+                    'h-3.5 w-3.5 shrink-0 transition-transform duration-180 max-sm:hidden lg:max-xl:hidden',
                     linksOpen && 'rotate-180',
                   )}
                 />
@@ -645,6 +648,15 @@ export function TopNavBar({
                       return rowLink
                     })}
                   </div>
+                  <a
+                    href="https://www.complete.tech"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={closeLinksMenuNow}
+                    className="mt-1 block border-t border-[var(--border-default)] px-2.5 pt-2 pb-1 text-[11px] leading-snug text-[var(--text-muted)] no-underline transition-colors hover:text-[var(--brand-primary)]"
+                  >
+                    {t('由 CompleteTech LLC 构建，基于 sansan0 的 TrendRadar', 'Built by CompleteTech LLC, based on TrendRadar by sansan0')}
+                  </a>
                 </div>
 
                 {/* Seamlessly Fused Right Secondary Column (Desktop) */}
@@ -808,7 +820,7 @@ export function TopNavBar({
         </div>
 
         {/* Center Zone: Fixed-Anchor Workspace Mode Switcher (Zero layout shift between Guided & Pro) */}
-        <div className="mr-auto shrink-0 xl:mr-0 xl:justify-self-center">
+        <div className="shrink-0 lg:mr-auto xl:mr-0 xl:justify-self-center">
           <div
             role="group"
             aria-label={t('工作台模式切换', 'Workspace mode switcher')}
@@ -848,7 +860,7 @@ export function TopNavBar({
         </div>
 
         {/* Right Zone: Workflow Actions (Pro keeps Config Menu in TopNavBar; Guided moves Config Menu to SideNav) */}
-        <div className="flex items-center gap-1.5 shrink-0 xl:justify-self-end">
+        <div className="flex items-center gap-1.5 shrink-0 max-lg:w-full max-lg:justify-end xl:justify-self-end">
           {workspaceMode === 'pro' && (
             <ConfigMenuPopover
               variant="topbar"
@@ -875,7 +887,7 @@ export function TopNavBar({
             aria-label={t('实时预览报告效果', 'Live report preview')}
           >
             <Eye className="h-4 w-4" />
-            <span className="hidden sm:inline">{t('预览', 'Preview')}</span>
+            <span className="hidden sm:inline lg:hidden xl:inline">{t('预览', 'Preview')}</span>
             {previewMode === 'docked' && (
               <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
             )}
@@ -893,8 +905,8 @@ export function TopNavBar({
               : t('我的改动与恢复', 'My changes and restore')}
           >
             <FileDiff className="h-4 w-4" />
-            <span className="sm:hidden">{t('改动', 'Changes')}</span>
-            <span className="hidden sm:inline">{t('改动与恢复', 'Changes & restore')}</span>
+            <span className="max-[389px]:hidden sm:max-lg:hidden 2xl:hidden">{t('改动', 'Changes')}</span>
+            <span className="hidden sm:max-lg:inline 2xl:inline">{t('改动与恢复', 'Changes & restore')}</span>
             {totalChangesCount > 0 && (
               <span className="rounded-full bg-[var(--brand-soft)] px-1.5 text-xs font-semibold tabular-nums text-[var(--brand-primary)]">
                 {totalChangesCount}
@@ -907,7 +919,7 @@ export function TopNavBar({
             type="button"
             onClick={() => void handleQuickCopy()}
             title={t('一键复制当前文件 ({v0})', 'Copy {v0}', { v0: copyTargetFile })}
-            className="tr-focus-ring inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-3 text-xs font-medium text-white whitespace-nowrap shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--brand-primary-hover)] cursor-pointer"
+            className="tr-focus-ring inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--brand-solid)] px-3 text-xs font-medium text-white whitespace-nowrap shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--brand-solid-hover)] cursor-pointer"
           >
             {justCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
             <span className="hidden sm:inline">
@@ -965,7 +977,7 @@ export function TopNavBar({
               key={progressJumpSeq}
               data-topnav-progress-badge="true"
               style={{ left: `clamp(40px, ${guidedProgressPct}%, calc(100% - 48px))` }}
-              className="tr-progress-pill-pop pointer-events-none absolute top-[calc(100%+5px)] z-[1120] inline-flex items-center gap-1.5 rounded-full bg-[var(--stage-solid)] px-2.5 py-0.5 font-mono text-[11px] font-bold leading-tight text-white shadow-[0_6px_16px_-4px_var(--stage-ring),var(--shadow-sm)] whitespace-nowrap tabular-nums"
+              className="tr-progress-pill-pop pointer-events-none absolute top-[calc(100%+5px)] z-[1120] inline-flex items-center gap-1.5 rounded-full bg-[var(--stage-solid)] px-2.5 py-0.5 font-mono text-[11px] font-bold leading-tight text-[var(--stage-on-solid)] shadow-[0_6px_16px_-4px_var(--stage-ring),var(--shadow-sm)] whitespace-nowrap tabular-nums"
             >
               <span>{guidedProgressPct}%</span>
               <span className="opacity-75">

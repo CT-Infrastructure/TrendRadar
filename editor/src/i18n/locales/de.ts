@@ -99,6 +99,8 @@ export const DE_DICT: Record<string, string> = {
   "A headline must match every required term to qualify for the group.": "Eine Schlagzeile muss alle erforderlichen Begriffe enthalten, um für die Gruppe zu zählen.",
   "A headline satisfies the ordinary-term condition by matching any plain term or regular expression in the group.": "Eine Schlagzeile erfüllt die Bedingung für reguläre Begriffe, indem sie auf einen einfachen Begriff oder regulären Ausdruck in der Gruppe passt.",
   "A PROJECT BY": "EIN PROJEKT VON",
+  "Built by CompleteTech LLC": "Entwickelt von CompleteTech LLC",
+  "Built by CompleteTech LLC, based on TrendRadar by sansan0": "Entwickelt von CompleteTech LLC, basierend auf TrendRadar von sansan0",
   "A topic result limit must be a positive integer. This setting is skipped.": "Ein Themen-Ergebnislimit muss eine positive Ganzzahl sein. Diese Einstellung wird übersprungen.",
   "A topic without an explicit name takes its display title from the first query.": "Ein Thema ohne expliziten Namen übernimmt seinen Anzeigetitel von der ersten Suchanfrage.",
   "A topic-level domain block excludes the site from this topic.": "Eine themenbezogene Domain-Sperre schließt die Website für dieses Thema aus.",

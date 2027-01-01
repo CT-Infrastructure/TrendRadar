@@ -817,13 +817,13 @@ function EmailRecipientsInput({
 
 function getSegmentStyleClass(behavior: { push: boolean; analyze: boolean; collect: boolean }) {
   if (behavior.push && behavior.analyze) {
-    return 'bg-[#307da7] dark:bg-[#388cbe] text-white'
+    return 'bg-[var(--brand-solid)] text-white'
   }
   if (behavior.push) {
-    return 'bg-teal-600 dark:bg-teal-600 text-white'
+    return 'bg-[var(--brand-sky)] text-slate-900'
   }
   if (behavior.analyze) {
-    return 'bg-amber-600 dark:bg-amber-500 text-white'
+    return 'bg-[var(--brand-gold)] text-slate-900'
   }
   if (behavior.collect) {
     return 'bg-slate-600 dark:bg-slate-500 text-white'
@@ -834,13 +834,13 @@ function getSegmentStyleClass(behavior: { push: boolean; analyze: boolean; colle
 function getDefaultBaseTrackClass(def: TimelineBehavior) {
   const eff = resolveEffectiveBehavior(def)
   if (eff.push && eff.analyze) {
-    return 'bg-[#307da7]/14 dark:bg-[#388cbe]/18'
+    return 'bg-[var(--brand-solid)]/14 dark:bg-[var(--brand-solid)]/30'
   }
   if (eff.push) {
-    return 'bg-teal-600/15'
+    return 'bg-[var(--brand-sky)]/15'
   }
   if (eff.analyze) {
-    return 'bg-amber-500/15'
+    return 'bg-[var(--brand-gold)]/15'
   }
   return 'bg-[var(--bg-subtle)]'
 }
@@ -1023,11 +1023,11 @@ function PeriodEditorCard({
             className={cn(
               'h-2.5 w-2.5 shrink-0 rounded-full',
               eff.push && eff.analyze
-                ? 'bg-[#307da7] dark:bg-[#388cbe]'
+                ? 'bg-[var(--brand-solid)]'
                 : eff.push
-                  ? 'bg-teal-600'
+                  ? 'bg-[var(--brand-sky)]'
                   : eff.analyze
-                    ? 'bg-amber-600 dark:bg-amber-500'
+                    ? 'bg-[var(--brand-gold)]'
                     : 'bg-slate-500',
             )}
           />
@@ -2396,15 +2396,15 @@ export function PushScheduleSection() {
                     {/* Solid Color Legend */}
                     <div className="flex flex-wrap items-center gap-3.5 text-[13px] text-[var(--text-muted)]">
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="h-3 w-3 rounded-sm bg-[#307da7] dark:bg-[#388cbe]" />
+                        <span className="h-3 w-3 rounded-sm bg-[var(--brand-solid)]" />
                         {t('推送 + AI', 'Push + AI')}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="h-3 w-3 rounded-sm bg-teal-600" />
+                        <span className="h-3 w-3 rounded-sm bg-[var(--brand-sky)]" />
                         {t('仅推送', 'Push Only')}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="h-3 w-3 rounded-sm bg-amber-600 dark:bg-amber-500" />
+                        <span className="h-3 w-3 rounded-sm bg-[var(--brand-gold)]" />
                         {t('静默 AI', 'Silent AI')}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
@@ -2515,7 +2515,7 @@ export function PushScheduleSection() {
                                           {seg.behavior.oncePush ? ` · ${t('仅推一次', 'once push')}` : ''}
                                         </span>
                                       </div>
-                                      <div className="pt-0.5 text-xs text-sky-300">
+                                      <div className="pt-0.5 text-xs text-[#00A7FD]">
                                         {t('点击色块展开编辑该时段', 'Click to edit this period')}
                                       </div>
                                     </div>
@@ -2929,7 +2929,7 @@ export function PushScheduleSection() {
                                         className={cn(
                                           'tr-focus-ring inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-all cursor-pointer',
                                           included
-                                            ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                                            ? 'border-[var(--brand-primary)] bg-[var(--brand-solid)] text-white'
                                             : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--brand-border)]',
                                         )}
                                       >

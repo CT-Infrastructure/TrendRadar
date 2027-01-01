@@ -158,12 +158,12 @@ def get_image_dimensions(path: Path) -> tuple[int, int] | None:
 
 
 def render_banner(meta: dict[str, Any], lang: dict[str, Any]) -> str:
-    repo = meta["repo"]
+    href = meta["banner_href"]
     src = meta["banner_src"]
     alt = lang["banner_alt"]
     return (
         '<p align="center">\n'
-        f'  <a href="https://github.com/{repo}" title="TrendRadar">\n'
+        f'  <a href="{href}" title="TrendRadar">\n'
         f'    <img src="{src}" alt="{alt}" width="100%">\n'
         '  </a>\n'
         '</p>'
