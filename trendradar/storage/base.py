@@ -10,6 +10,10 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Any, Set
 
 
+class JevUploadPending(OSError):
+    """The local database is committed but still needs a remote upload."""
+
+
 @dataclass
 class NewsItem:
     """新闻条目数据模型（热榜数据）"""

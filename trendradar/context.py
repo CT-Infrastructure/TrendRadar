@@ -44,6 +44,7 @@ from trendradar.core.jev_config import JevSettings
 from trendradar.ai.filter import AIFilterResult
 from trendradar.ai.filter_pipeline import AIFilterPipeline, _TagExtractionError
 from trendradar.storage import get_storage_manager
+from trendradar.storage.base import JevUploadPending
 
 
 
@@ -602,7 +603,11 @@ class AppContext:
         self.report_jev_metrics()
         if self._storage_manager:
             self._storage_manager.cleanup_old_data()
-            self._storage_manager.cleanup()
+            try:
+                self._storage_manager.cleanup()
+            except JevUploadPending as error:
+                # Only the recoverable upload error contains the local recovery path.
+                print(f"[Storage] {error}")
             self._storage_manager = None
 
     @property

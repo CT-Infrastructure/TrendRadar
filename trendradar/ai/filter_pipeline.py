@@ -9,6 +9,7 @@ AI 筛选流水线
 from typing import Any, Callable, Dict, List, Optional
 
 from trendradar.ai.filter import AIFilter, AIFilterResult
+from trendradar.storage.base import JevUploadPending
 from trendradar.utils.time import (
     DEFAULT_TIMEZONE,
     convert_time_for_display,
@@ -196,8 +197,13 @@ class AIFilterPipeline:
                 baseline=(total_results, succeeded_news_ids, succeeded_rss_ids),
             )
 
-        # 7. 结束批量模式
-        self.storage.end_batch()
+        # The remote backend defers uploads until the end of the batch. A pending
+        # ledger upload leaves the committed results readable locally. Cleanup
+        # retries the upload and preserves the database if the outage continues.
+        try:
+            self.storage.end_batch()
+        except JevUploadPending:
+            print("[AI Filter] Database upload pending. Using local results and retrying at cleanup.")
 
         # 8. 查询并组装返回结果
         all_results = self.storage.get_active_ai_filter_results(interests_file=effective_interests_file)

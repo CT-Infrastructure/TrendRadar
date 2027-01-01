@@ -210,6 +210,10 @@ Signs: `missing_key` (no key set) or repeated non-retryable `api_error` (key rej
 
 Signs: `sdk_unavailable`. The SDK is missing or not version 0.7.6. Rebuild without `INSTALL_JEV`, or reinstall with the documented `uv sync` line.
 
+### Remote upload failure
+
+If a deferred decision upload fails, the filter can still assemble reports from the locally committed database. Cleanup retries the upload. If that retry fails, the storage warning gives the recovery directory. Preserve the file, restore remote connectivity and compare the local and remote copies before reconciling them. The daily database can include both decisions and production filter results.
+
 ### Schema migration
 
 The additive `jev_decisions` table and its indexes are created when a daily database is opened. No existing table changes. After an application rollback the table stays in place. Older builds ignore it, and normal retention removes it along with the daily database. Do not drop it during an incident, because it is the audit trail. To remove it on purpose, back up first and run `DROP TABLE jev_decisions;` per database while no crawl is running.
