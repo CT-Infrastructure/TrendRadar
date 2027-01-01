@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
 from trendradar.ai.client import AIClient
 from trendradar.ai.prompt_loader import load_prompt_template
+from trendradar.source_trust import isolate_messages, screen_title
 
 
 def _coerce_analysis_text(value: Any) -> str:
@@ -34,11 +35,12 @@ def _coerce_analysis_text(value: Any) -> str:
 @dataclass
 class AIAnalysisResult:
     """AI 分析结果"""
-    # 新版 5 核心板块
+    # 新版核心板块
     core_trends: str = ""                # 核心热点与舆情态势
     sentiment_controversy: str = ""      # 舆论风向与争议
     signals: str = ""                    # 异动与弱信号
     rss_insights: str = ""               # RSS 深度洞察
+    search_insights: str = ""            # 联网搜索专题研判
     outlook_strategy: str = ""           # 研判与策略建议
     standalone_summaries: Dict[str, str] = field(default_factory=dict)  # 独立展示区概括 {源ID: 概括}
 
@@ -49,17 +51,25 @@ class AIAnalysisResult:
     error: str = ""                      # 错误信息
 
     # 新闻数量统计
-    total_news: int = 0                  # 总新闻数（热榜+RSS）
+    total_news: int = 0                  # 总新闻数（热榜+RSS+联网搜索）
     analyzed_news: int = 0               # 实际分析的新闻数
     max_news_limit: int = 0              # 分析上限配置值
     hotlist_count: int = 0               # 热榜新闻数（总数）
     rss_count: int = 0                   # RSS 新闻数（总数）
+    search_count: int = 0                # 联网搜索结果数（总数）
     hotlist_analyzed: int = 0            # 热榜实际分析数
     rss_analyzed: int = 0               # RSS 实际分析数
+    search_analyzed: int = 0             # 联网搜索实际分析数
     standalone_analyzed: int = 0        # 独立展示区实际分析数
     ai_mode: str = ""                    # AI 分析使用的模式 (daily/current/incremental)
     include_rss: bool = True             # 是否启用 RSS 分析
+    include_web_search: bool = True      # 是否启用联网搜索分析
     include_standalone: bool = False     # 是否启用独立展示区分析
+    review_required: bool = False        # 路由要求人工复核
+    routing: List[Dict[str, Any]] = field(default_factory=list)  # 路由与预算审计记录（未启用路由时为空）
+    # Optional editorial evidence review (trendradar.ai.editorial_evidence.EditorialReview).
+    # None when the feature is off, so existing reports render unchanged.
+    editorial_review: Optional[Any] = None
 
 
 class PreparedNewsContent(NamedTuple):
@@ -70,6 +80,9 @@ class PreparedNewsContent(NamedTuple):
     analyzed_count: int
     hotlist_analyzed: int
     rss_analyzed: int
+    search_content: str = ""
+    search_total: int = 0
+    search_analyzed: int = 0
 
 
 class AIAnalyzer:
@@ -81,6 +94,8 @@ class AIAnalyzer:
         analysis_config: Dict[str, Any],
         get_time_func: Callable,
         debug: bool = False,
+        router: Any = None,
+        high_significance: Optional[bool] = None,
     ):
         """
         初始化 AI 分析器
@@ -95,6 +110,13 @@ class AIAnalyzer:
         self.analysis_config = analysis_config
         self.get_time_func = get_time_func
         self.debug = debug
+        # Optional advisory classifier (e.g. a Jev client). Deterministic screening always applies.
+        self.trust_client = None
+        self.quarantined = 0
+        self._screened_titles: Dict[str, Optional[str]] = {}
+        # 可选的 AIRouter（trendradar.ai.routing）。None 时保持原有单模型路径不变。
+        self.router = router
+        self.high_significance = high_significance
 
         # 创建 AI 客户端（基于 LiteLLM）
         self.client = AIClient(ai_config)
@@ -107,6 +129,10 @@ class AIAnalyzer:
         # 从分析配置获取功能参数
         self.max_news = analysis_config.get("MAX_NEWS_FOR_ANALYSIS", 50)
         self.include_rss = analysis_config.get("INCLUDE_RSS", True)
+        self.include_web_search = analysis_config.get("INCLUDE_WEB_SEARCH", True)
+        self.search_summary_max_chars = int(
+            analysis_config.get("SEARCH_SUMMARY_MAX_CHARS", 300) or 300
+        )
         self.include_rank_timeline = analysis_config.get("INCLUDE_RANK_TIMELINE", False)
         self.include_standalone = analysis_config.get("INCLUDE_STANDALONE", False)
         self.language = analysis_config.get("LANGUAGE", "English")
@@ -126,6 +152,7 @@ class AIAnalyzer:
         platforms: Optional[List[str]] = None,
         keywords: Optional[List[str]] = None,
         standalone_data: Optional[Dict] = None,
+        search_stats: Optional[List[Dict]] = None,
     ) -> AIAnalysisResult:
         """
         执行 AI 分析
@@ -137,6 +164,8 @@ class AIAnalyzer:
             report_type: 报告类型
             platforms: 平台列表
             keywords: 关键词列表
+            standalone_data: 独立展示区数据
+            search_stats: 联网搜索统计数据
 
         Returns:
             AIAnalysisResult: 分析结果
@@ -144,13 +173,10 @@ class AIAnalyzer:
         
         # 打印配置信息方便调试
         model = self.ai_config.get("MODEL", "unknown")
-        api_key = self.client.api_key or ""
         api_base = self.ai_config.get("API_BASE", "")
-        masked_key = f"{api_key[:5]}******" if len(api_key) >= 5 else "******"
         model_display = model.replace("/", "/\u200b") if model else "unknown"
 
         print(f"[AI] Model: {model_display}")
-        print(f"[AI] Key : {masked_key}")
 
         if api_base:
             print(f"[AI] Endpoint: using a custom API endpoint")
@@ -166,62 +192,51 @@ class AIAnalyzer:
             )
 
         # 准备新闻内容并获取统计数据
-        prepared = self._prepare_news_content(stats, rss_stats)
-        total_news = prepared.hotlist_total + prepared.rss_total
+        self.quarantined = 0
+        self._screened_titles.clear()
+        prepared = self._prepare_news_content(stats, rss_stats, search_stats)
+        total_news = prepared.hotlist_total + prepared.rss_total + prepared.search_total
 
-        if not prepared.news_content and not prepared.rss_content:
-            return AIAnalysisResult(
+        if not prepared.analyzed_count:
+            skipped = AIAnalysisResult(
                 success=False,
                 skipped=True,
                 error="No new trending content in this run; skipping AI analysis",
                 total_news=total_news,
                 hotlist_count=prepared.hotlist_total,
                 rss_count=prepared.rss_total,
+                search_count=prepared.search_total,
                 analyzed_news=0,
-                max_news_limit=self.max_news
+                max_news_limit=self.max_news,
+                include_rss=self.include_rss,
+                include_web_search=self.include_web_search,
+                include_standalone=self.include_standalone,
             )
-
-        # 构建提示词
-        current_time = self.get_time_func().strftime("%Y-%m-%d %H:%M:%S")
+            if self.router is not None:
+                # Deterministic no-model path: Jev is not asked and no model is called.
+                skipped.routing = [self.router.record_skip(self.router.choose_route(has_content=False))]
+            return skipped
 
         # 提取关键词
         if not keywords:
             keywords = [s.get("word", "") for s in stats if s.get("word")] if stats else []
+            if not keywords and search_stats:
+                keywords = [s.get("word", "") for s in search_stats if s.get("word")]
 
-        # 使用安全的字符串替换，避免模板中其他花括号（如 JSON 示例）被误解析
-        user_prompt = self.user_prompt_template
-        user_prompt = user_prompt.replace("{report_mode}", report_mode)
-        user_prompt = user_prompt.replace("{report_type}", report_type)
-        user_prompt = user_prompt.replace("{current_time}", current_time)
-        user_prompt = user_prompt.replace("{news_count}", str(prepared.hotlist_total))
-        user_prompt = user_prompt.replace("{rss_count}", str(prepared.rss_total))
-        user_prompt = user_prompt.replace("{platforms}", ", ".join(platforms) if platforms else "Multiple sources")
-        user_prompt = user_prompt.replace("{keywords}", ", ".join(keywords[:20]) if keywords else "None")
-        user_prompt = user_prompt.replace("{news_content}", prepared.news_content)
-        user_prompt = user_prompt.replace("{rss_content}", prepared.rss_content)
-        user_prompt = user_prompt.replace("{language}", self.language)
+        def build_prompt(content: PreparedNewsContent, cap: Optional[int] = None) -> tuple[str, int, Dict[str, str]]:
+            return self._build_user_prompt(
+                content, report_mode, report_type, platforms, keywords, standalone_data, cap
+            )
 
-        # 构建独立展示区内容
-        standalone_content = ""
-        standalone_count = 0
-        if self.include_standalone and standalone_data:
-            standalone_content, standalone_count = self._prepare_standalone_content(standalone_data)
-        user_prompt = user_prompt.replace("{standalone_content}", standalone_content)
+        if self.router is not None:
+            return self._analyze_routed(stats, rss_stats, search_stats, prepared, build_prompt, report_mode, keywords)
 
-        if self.debug:
-            print("\n" + "=" * 80)
-            print("[AI DEBUG] Complete prompt sent to AI")
-            print("=" * 80)
-            if self.system_prompt:
-                print("\n--- System Prompt ---")
-                print(self.system_prompt)
-            print("\n--- User Prompt ---")
-            print(user_prompt)
-            print("=" * 80 + "\n")
+        user_prompt, standalone_count, sources = build_prompt(prepared)
+        self._debug_prompt(user_prompt)
 
         # 调用 AI API（使用 LiteLLM）
         try:
-            response = self._call_ai(user_prompt)
+            response = self._call_ai(user_prompt, sources)
             result = self._parse_response(response)
 
             # JSON 解析失败时的重试兜底（仅重试一次）
@@ -235,56 +250,215 @@ class AIAnalyzer:
                 else:
                     print("[AI] JSON repair failed; falling back to the original text")
 
-            # 如果配置未启用 RSS 分析，强制清空 AI 返回的 RSS 洞察
-            if not self.include_rss:
-                result.rss_insights = ""
-
-            # 如果配置未启用 standalone 分析，强制清空
-            if not self.include_standalone:
-                result.standalone_summaries = {}
-
-            # 填充统计数据
-            result.total_news = total_news
-            result.hotlist_count = prepared.hotlist_total
-            result.rss_count = prepared.rss_total
-            result.analyzed_news = prepared.analyzed_count
-            result.hotlist_analyzed = prepared.hotlist_analyzed
-            result.rss_analyzed = prepared.rss_analyzed
-            result.standalone_analyzed = standalone_count
-            result.max_news_limit = self.max_news
-            result.include_rss = self.include_rss
-            result.include_standalone = self.include_standalone
-            return result
+            return self._finish_result(result, prepared, total_news, standalone_count)
         except Exception as e:
-            error_type = type(e).__name__
-            error_msg = str(e)
+            return AIAnalysisResult(success=False, error=self._friendly_error(e))
 
-            # 截断过长的错误消息
-            if len(error_msg) > 200:
-                error_msg = error_msg[:200] + "..."
-            friendly_msg = f"AI analysis failed ({error_type}): {error_msg}"
+    def _build_user_prompt(
+        self,
+        prepared: PreparedNewsContent,
+        report_mode: str,
+        report_type: str,
+        platforms: Optional[List[str]],
+        keywords: Optional[List[str]],
+        standalone_data: Optional[Dict],
+        max_news: Optional[int],
+    ) -> tuple[str, int, Dict[str, str]]:
+        current_time = self.get_time_func().strftime("%Y-%m-%d %H:%M:%S")
 
-            return AIAnalysisResult(
-                success=False,
-                error=friendly_msg
-            )
+        # 使用安全的字符串替换，避免模板中其他花括号（如 JSON 示例）被误解析
+        user_prompt = self.user_prompt_template
+        user_prompt = user_prompt.replace("{report_mode}", report_mode)
+        user_prompt = user_prompt.replace("{report_type}", report_type)
+        user_prompt = user_prompt.replace("{current_time}", current_time)
+        user_prompt = user_prompt.replace("{news_count}", str(prepared.hotlist_total))
+        user_prompt = user_prompt.replace("{rss_count}", str(prepared.rss_total))
+        user_prompt = user_prompt.replace("{search_count}", str(prepared.search_total))
+        user_prompt = user_prompt.replace("{platforms}", ", ".join(platforms) if platforms else "Multiple sources")
+        user_prompt = user_prompt.replace("{keywords}", ", ".join(keywords[:20]) if keywords else "None")
+        user_prompt = user_prompt.replace("{language}", self.language)
+
+        # 构建独立展示区内容
+        standalone_content = ""
+        standalone_count = 0
+        if self.include_standalone and standalone_data:
+            remaining = None if max_news is None else max(0, max_news - prepared.analyzed_count)
+            standalone_content, standalone_count = self._prepare_standalone_content(standalone_data, remaining)
+
+        # Source text never enters the instruction message. Placeholders point at the separate,
+        # quoted data message, so a title cannot impersonate template or system instructions.
+        sources = {}
+        for placeholder, key, content in (("{news_content}", "hotlist", prepared.news_content),
+                                          ("{rss_content}", "rss", prepared.rss_content),
+                                          ("{search_content}", "search", prepared.search_content),
+                                          ("{standalone_content}", "standalone", standalone_content)):
+            if content:
+                sources[key] = content
+            reference = f"[Quoted source data: see sources.{key} in the data message]" if content else ""
+            user_prompt = user_prompt.replace(placeholder, reference)
+        if self.quarantined:
+            print(f"[AI] Withheld {self.quarantined} source titles under the untrusted-source policy")
+        return user_prompt, standalone_count, sources
+
+    def _debug_prompt(self, user_prompt: str) -> None:
+        if self.debug:
+            print("\n" + "=" * 80)
+            print("[AI DEBUG] Complete prompt sent to AI")
+            print("=" * 80)
+            if self.system_prompt:
+                print("\n--- System Prompt ---")
+                print(self.system_prompt)
+            print("\n--- User Prompt ---")
+            print(user_prompt)
+            print("=" * 80 + "\n")
+
+
+    @staticmethod
+    def _friendly_error(e: Exception) -> str:
+        error_type = type(e).__name__
+        error_msg = str(e)
+
+        # 截断过长的错误消息
+        if len(error_msg) > 200:
+            error_msg = error_msg[:200] + "..."
+        return f"AI analysis failed ({error_type}): {error_msg}"
+
+    def _analyze_routed(
+        self,
+        stats: List[Dict],
+        rss_stats: Optional[List[Dict]],
+        search_stats: Optional[List[Dict]],
+        prepared: PreparedNewsContent,
+        build_prompt: Callable[[PreparedNewsContent, int], tuple],
+        report_mode: str,
+        keywords: Optional[List[str]],
+    ) -> AIAnalysisResult:
+        """Route through operator-allowlisted models and budgets. No call unless every gate passes."""
+        router = self.router
+        first = len(router.records)
+        total_news = prepared.hotlist_total + prepared.rss_total + prepared.search_total
+        # Jev sees counts and keywords only, never article text or credentials.
+        state = {
+            "report_mode": report_mode,
+            "hotlist_count": prepared.hotlist_total,
+            "rss_count": prepared.rss_total,
+            "search_count": prepared.search_total,
+            "keywords": [str(k)[:64] for k in (keywords or [])[:10]],
+        }
+        choice = router.choose_route(has_content=True, state=state, high_significance=self.high_significance)
+        built: Dict[int, tuple] = {}
+
+        def build_messages(route_max_news: int) -> List[Dict[str, str]]:
+            cap = min(self.max_news, route_max_news)
+            if cap not in built:
+                self.quarantined = 0
+                content = self._prepare_news_content(stats, rss_stats, search_stats, max_news=cap)
+                user_prompt, standalone_count, sources = build_prompt(content, cap)
+                built[cap] = (content, standalone_count, isolate_messages(self.system_prompt, user_prompt, sources))
+            return built[cap][2]
+
+        plan = router.plan(choice, build_messages)
+
+        def finish(result: AIAnalysisResult) -> AIAnalysisResult:
+            result.review_required = plan.review_required
+            result.routing = router.records[first:]
+            return result
+
+        if not plan.callable:
+            router.execute(plan, self.client)
+            print(f"[AI] Routing made no model call ({plan.route}): {', '.join(plan.reasons)}")
+            return finish(AIAnalysisResult(
+                success=False, skipped=True,
+                error=f"AI routing made no model call: {', '.join(plan.reasons) or 'skip'}",
+                total_news=total_news, hotlist_count=prepared.hotlist_total, rss_count=prepared.rss_total,
+                search_count=prepared.search_total, analyzed_news=0, max_news_limit=self.max_news,
+                include_rss=self.include_rss, include_web_search=self.include_web_search,
+                include_standalone=self.include_standalone,
+            ))
+
+        content, standalone_count, messages = built[min(self.max_news, plan.max_news)]
+        self._debug_prompt(messages[1]["content"])
+        model_display = plan.model.replace("/", "/\u200b")
+        print(f"[AI] Route: {plan.route}; model: {model_display}")
+        try:
+            response = router.execute(plan, self.client, purpose="analysis")
+            result = self._parse_response(response)
+            if result.error and "JSON parse error" in result.error:
+                repair = router.plan(choice, lambda _cap: self._repair_messages(response, result.error))
+                if repair.callable:
+                    print("[AI] JSON parsing failed; asking the routed model to repair the response...")
+                    try:
+                        retry_result = self._parse_response(router.execute(repair, self.client, purpose="json_repair"))
+                    except Exception as e:
+                        print(f"[AI] JSON repair retry failed: {type(e).__name__}")
+                        retry_result = None
+                    if retry_result and retry_result.success and not retry_result.error:
+                        retry_result.raw_response = response
+                        result = retry_result
+                else:
+                    router.execute(repair, self.client, purpose="json_repair")
+                    print("[AI] JSON repair skipped by routing budget; using the original text")
+            result = self._finish_result(result, content, total_news, standalone_count)
+            result.max_news_limit = min(self.max_news, plan.max_news)
+            return finish(result)
+        except Exception as e:
+            return finish(AIAnalysisResult(success=False, error=self._friendly_error(e)))
+
+    def _finish_result(
+        self,
+        result: AIAnalysisResult,
+        prepared: PreparedNewsContent,
+        total_news: int,
+        standalone_count: int,
+    ) -> AIAnalysisResult:
+        # 如果配置未启用 RSS 分析，强制清空 AI 返回的 RSS 洞察
+        if not self.include_rss or (self.router is not None and not prepared.rss_analyzed):
+            result.rss_insights = ""
+
+        # 如果配置未启用 standalone 分析，强制清空
+        if not self.include_standalone or (self.router is not None and not standalone_count):
+            result.standalone_summaries = {}
+
+        # 填充统计数据
+        result.total_news = total_news
+        result.hotlist_count = prepared.hotlist_total
+        result.search_count = prepared.search_total
+        result.search_analyzed = prepared.search_analyzed
+        result.include_web_search = self.include_web_search
+        if not self.include_web_search or (self.router is not None and not prepared.search_analyzed):
+            result.search_insights = ""
+        result.rss_count = prepared.rss_total
+        result.analyzed_news = prepared.analyzed_count
+        result.hotlist_analyzed = prepared.hotlist_analyzed
+        result.rss_analyzed = prepared.rss_analyzed
+        result.standalone_analyzed = standalone_count
+        result.max_news_limit = self.max_news
+        result.include_rss = self.include_rss
+        result.include_standalone = self.include_standalone
+        return result
 
     def _prepare_news_content(
         self,
         stats: List[Dict],
         rss_stats: Optional[List[Dict]] = None,
+        search_stats: Optional[List[Dict]] = None,
+        max_news: Optional[int] = None,
     ) -> PreparedNewsContent:
+        limit = self.max_news if max_news is None else max_news
         news_lines = []
         rss_lines = []
+        search_lines = []
         news_count = 0
         rss_count = 0
+        search_count = 0
 
         # 计算总新闻数
         hotlist_total = sum(len(s.get("titles", [])) for s in stats) if stats else 0
         rss_total = sum(len(s.get("titles", [])) for s in rss_stats) if rss_stats else 0
+        search_total = sum(len(s.get("titles", [])) for s in search_stats) if search_stats else 0
 
         # 热榜内容
-        if stats:
+        if stats and limit > 0:
             for stat in stats:
                 word = stat.get("word", "")
                 titles = stat.get("titles", [])
@@ -293,7 +467,7 @@ class AIAnalyzer:
                     for t in titles:
                         if not isinstance(t, dict):
                             continue
-                        title = t.get("title", "")
+                        title = self._screen_title(t.get("title", ""))
                         if not title:
                             continue
 
@@ -332,14 +506,14 @@ class AIAnalyzer:
                         news_lines.append(line)
 
                         news_count += 1
-                        if news_count >= self.max_news:
+                        if news_count >= limit:
                             break
-                if news_count >= self.max_news:
+                if news_count >= limit:
                     break
 
         # RSS 内容（仅在启用时构建）
         if self.include_rss and rss_stats:
-            remaining = self.max_news - news_count
+            remaining = limit - news_count
             for stat in rss_stats:
                 if rss_count >= remaining:
                     break
@@ -350,7 +524,7 @@ class AIAnalyzer:
                     for t in titles:
                         if not isinstance(t, dict):
                             continue
-                        title = t.get("title", "")
+                        title = self._screen_title(t.get("title", ""))
                         if not title:
                             continue
 
@@ -373,9 +547,62 @@ class AIAnalyzer:
                         if rss_count >= remaining:
                             break
 
+        # 联网搜索内容（仅在启用时构建）
+        if self.include_web_search and search_stats:
+            search_quota = max(0, limit - news_count - rss_count)
+            # The legacy path reserves extra search slots. A routed call must
+            # share one strict article cap across all sections.
+            if self.router is None:
+                search_quota = max(search_quota, min(search_total, max(20, limit // 3)))
+            for stat in search_stats:
+                if search_count >= search_quota:
+                    break
+                topic_name = stat.get("word") or stat.get("query") or stat.get("topic_id") or ""
+                titles = stat.get("titles", [])
+                if topic_name and titles:
+                    search_lines.append(f"\n**{topic_name}** ({len(titles)} items)")
+                    for t in titles:
+                        if not isinstance(t, dict):
+                            continue
+                        title = self._screen_title(t.get("title", ""))
+                        if not title:
+                            continue
+
+                        source = t.get("source_name", "")
+                        if source:
+                            line = f"- [{source}] {title}"
+                        else:
+                            line = f"- {title}"
+
+                        time_display = t.get("time_display", "")
+                        if time_display:
+                            line += f" | {time_display}"
+
+                        authority = t.get("authority", 0)
+                        try:
+                            authority_val = int(authority or 0)
+                        except (TypeError, ValueError):
+                            authority_val = 0
+                        if authority_val >= 3:
+                            line += " | authoritative"
+
+                        search_lines.append(line)
+
+                        raw_excerpt = self._screen_title(t.get("summary") or t.get("snippet") or "")
+                        if raw_excerpt:
+                            excerpt = " ".join(raw_excerpt.split())
+                            if self.search_summary_max_chars > 0 and len(excerpt) > self.search_summary_max_chars:
+                                excerpt = excerpt[:self.search_summary_max_chars].rstrip() + "..."
+                            search_lines.append(f"  Summary: {excerpt}")
+
+                        search_count += 1
+                        if search_count >= search_quota:
+                            break
+
         news_content = "\n".join(news_lines) if news_lines else ""
         rss_content = "\n".join(rss_lines) if rss_lines else ""
-        total_count = news_count + rss_count
+        search_content = "\n".join(search_lines) if search_lines else ""
+        total_count = news_count + rss_count + search_count
 
         return PreparedNewsContent(
             news_content=news_content,
@@ -385,16 +612,26 @@ class AIAnalyzer:
             analyzed_count=total_count,
             hotlist_analyzed=news_count,
             rss_analyzed=rss_count,
+            search_content=search_content,
+            search_total=search_total,
+            search_analyzed=search_count,
         )
 
-    def _call_ai(self, user_prompt: str) -> str:
-        """调用 AI API（使用 LiteLLM）"""
-        messages = []
-        if self.system_prompt:
-            messages.append({"role": "system", "content": self.system_prompt})
-        messages.append({"role": "user", "content": user_prompt})
+    def _call_ai(self, user_prompt: str, sources: Optional[Dict[str, str]] = None) -> str:
+        """调用 AI API（使用 LiteLLM）。来源数据作为独立的、带引用标记的消息发送。"""
+        return self.client.chat(isolate_messages(self.system_prompt, user_prompt, sources or {}))
 
-        return self.client.chat(messages)
+    def _screen_title(self, title: Any) -> Optional[str]:
+        """Return visible title text, or None when deterministic policy withholds it."""
+        if not isinstance(title, str) or not title.strip():
+            return None
+        # Planning a lower-cost fallback must not repeat advisory requests.
+        if title not in self._screened_titles:
+            self._screened_titles[title] = screen_title(title, self.trust_client)
+        text = self._screened_titles[title]
+        if text is None:
+            self.quarantined += 1
+        return text
 
     def _retry_fix_json(self, original_response: str, error_msg: str) -> Optional[AIAnalysisResult]:
         """
@@ -409,7 +646,18 @@ class AIAnalyzer:
         Returns:
             修复后的分析结果，失败时返回 None
         """
-        messages = [
+        messages = self._repair_messages(original_response, error_msg)
+
+        try:
+            response = self.client.chat(messages)
+            return self._parse_response(response)
+        except Exception as e:
+            print(f"[AI] JSON repair retry failed: {type(e).__name__}: {e}")
+            return None
+
+    @staticmethod
+    def _repair_messages(original_response: str, error_msg: str) -> List[Dict[str, str]]:
+        return [
             {
                 "role": "system",
                 "content": (
@@ -432,13 +680,6 @@ class AIAnalyzer:
                 ),
             },
         ]
-
-        try:
-            response = self.client.chat(messages)
-            return self._parse_response(response)
-        except Exception as e:
-            print(f"[AI] JSON repair retry failed: {type(e).__name__}: {e}")
-            return None
 
     def _format_time_range(self, first_time: str, last_time: str) -> str:
         """格式化时间范围（简化显示，只保留时分）"""
@@ -485,7 +726,7 @@ class AIAnalyzer:
 
         return "→".join(parts)
 
-    def _prepare_standalone_content(self, standalone_data: Dict) -> tuple:
+    def _prepare_standalone_content(self, standalone_data: Dict, max_items: Optional[int] = None) -> tuple:
         """
         将独立展示区数据转为文本，注入 AI 分析 prompt
 
@@ -496,6 +737,7 @@ class AIAnalyzer:
             tuple: (格式化的文本内容, 独立展示区条目数)
         """
         lines = []
+        standalone_count = 0
 
         # 热榜平台
         for platform in standalone_data.get("platforms", []):
@@ -505,12 +747,18 @@ class AIAnalyzer:
             if not items:
                 continue
 
-            lines.append(f"### [{platform_name}]")
+            first_item = True
             for item in items:
-                title = item.get("title", "")
+                if max_items is not None and standalone_count >= max_items:
+                    return "\n".join(lines), standalone_count
+                title = self._screen_title(item.get("title", ""))
                 if not title:
                     continue
 
+                if first_item:
+                    lines.append(f"### [{platform_name}]")
+                    first_item = False
+                standalone_count += 1
                 line = f"- {title}"
 
                 # 排名信息
@@ -541,7 +789,8 @@ class AIAnalyzer:
                         line += f" | Rank history: {timeline_str}"
 
                 lines.append(line)
-            lines.append("")
+            if not first_item:
+                lines.append("")
 
         # RSS 源
         for feed in standalone_data.get("rss_feeds", []):
@@ -551,25 +800,26 @@ class AIAnalyzer:
             if not items:
                 continue
 
-            lines.append(f"### [{feed_name}]")
+            first_item = True
             for item in items:
-                title = item.get("title", "")
+                if max_items is not None and standalone_count >= max_items:
+                    return "\n".join(lines), standalone_count
+                title = self._screen_title(item.get("title", ""))
                 if not title:
                     continue
 
+                if first_item:
+                    lines.append(f"### [{feed_name}]")
+                    first_item = False
+                standalone_count += 1
                 line = f"- {title}"
                 published_at = item.get("published_at", "")
                 if published_at:
                     line += f" | {published_at}"
 
                 lines.append(line)
-            lines.append("")
-
-        standalone_count = sum(
-            len(p.get("items", [])) for p in standalone_data.get("platforms", [])
-        ) + sum(
-            len(f.get("items", [])) for f in standalone_data.get("rss_feeds", [])
-        )
+            if not first_item:
+                lines.append("")
         return "\n".join(lines), standalone_count
 
     def _parse_response(self, response: str) -> AIAnalysisResult:
@@ -644,6 +894,7 @@ class AIAnalyzer:
             result.sentiment_controversy = _coerce_analysis_text(data.get("sentiment_controversy", ""))
             result.signals = _coerce_analysis_text(data.get("signals", ""))
             result.rss_insights = _coerce_analysis_text(data.get("rss_insights", ""))
+            result.search_insights = _coerce_analysis_text(data.get("search_insights", ""))
             result.outlook_strategy = _coerce_analysis_text(data.get("outlook_strategy", ""))
 
             # 解析独立展示区概括

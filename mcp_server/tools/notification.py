@@ -13,9 +13,8 @@ import smtplib
 import time
 from datetime import datetime
 from email.header import Header
-from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.utils import formataddr, formatdate, make_msgid
+from email.utils import formatdate, make_msgid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
@@ -31,7 +30,7 @@ from trendradar.notification.batch import (
     add_batch_headers,
 )
 from trendradar.notification.formatters import strip_markdown
-from trendradar.notification.senders import SMTP_CONFIGS
+from trendradar.notification.senders import SMTP_CONFIGS, create_email_message
 
 from ..utils.errors import MCPError, InvalidParameterError
 
@@ -639,9 +638,9 @@ def _markdown_to_simple_html(text: str) -> str:
 
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>TrendRadar Notification</title>
-<style>body{{font-family:sans-serif;padding:20px;max-width:800px;margin:0 auto}}
-a{{color:#1a73e8}}h1,h2,h3{{color:#333}}hr{{border:none;border-top:1px solid #ddd;margin:16px 0}}
-code{{background:#f5f5f5;padding:2px 6px;border-radius:3px}}</style>
+<style>body{{font-family:'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;color:#0F172A;padding:20px;max-width:800px;margin:0 auto}}
+a{{color:#005ADD}}h1,h2,h3{{color:#0F172A}}hr{{border:none;border-top:1px solid #E2E8F0;margin:16px 0}}
+code{{font-family:'JetBrains Mono', Consolas, Menlo, monospace;background:#EEF2FF;padding:2px 6px;border-radius:3px}}</style>
 </head><body>{html}</body></html>"""
 
 
@@ -722,7 +721,8 @@ def _send_telegram(bot_token: str, chat_id: str, content: str, title: str) -> Di
 def _send_email(
     from_email: str, password: str, to_email: str,
     message: str, title: str,
-    smtp_server: str = "", smtp_port: str = ""
+    smtp_server: str = "", smtp_port: str = "",
+    smtp_username: str = "", reply_to: str = "",
 ) -> Dict:
     """邮件发送（HTML 格式）"""
     try:
@@ -744,11 +744,7 @@ def _send_email(
             port = 587
             use_tls = True
 
-        msg = MIMEMultipart("alternative")
-        msg["From"] = formataddr(("TrendRadar", from_email))
-
-        recipients = [addr.strip() for addr in to_email.split(",")]
-        msg["To"] = ", ".join(recipients)
+        msg = create_email_message(from_email, to_email, reply_to)
 
         now = datetime.now()
         msg["Subject"] = Header(f"{title} - {now.strftime('%Y-%m-%d %H:%M')}", "utf-8")
@@ -770,11 +766,13 @@ def _send_email(
             server = smtplib.SMTP_SSL(server_host, port, timeout=30)
             server.ehlo()
 
-        server.login(from_email, password)
+        server.login(smtp_username or from_email, password)
         server.send_message(msg)
         server.quit()
 
         return {"success": True, "detail": ""}
+    except smtplib.SMTPAuthenticationError as e:
+        return {"success": False, "detail": f"SMTP 认证错误（{e.smtp_code}），请检查登录用户名和密码或授权码"}
     except Exception as e:
         return {"success": False, "detail": str(e)}
 
@@ -1148,6 +1146,8 @@ class NotificationTools:
                 message, title,
                 config.get("EMAIL_SMTP_SERVER", ""),
                 config.get("EMAIL_SMTP_PORT", ""),
+                smtp_username=config.get("EMAIL_SMTP_USERNAME", ""),
+                reply_to=config.get("EMAIL_REPLY_TO", ""),
             )
 
         # 统一分批管线：格式适配 → 字节分割 → 添加批次头部 → (可选)反序

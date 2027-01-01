@@ -1,6 +1,6 @@
 # MCP tool recommendation and side-effect approval
 
-TrendRadar's MCP server can guide agents toward the right read-only news tool and require operator policy and human approval before tools that change data or reach outside services. Both features are off by default. Without a policy file the server registers the same 27 tools with the same schemas and runs every call as before.
+TrendRadar's MCP server can guide agents toward a read-only news tool and require operator policy and human approval before crawling, syncing data or sending notifications. Both features are off by default. Without a policy file the server registers the same 31 tools with the same schemas and runs every call as before.
 
 ## Authority
 
@@ -23,7 +23,7 @@ If the policy file named by the environment variable is missing, or any policy f
 | `data_mutating` | `trigger_crawl`, `sync_from_remote` | Policy, scope and, by default, approval |
 | `external_side_effect` | `send_notification` | Policy, destination allowlist and, by default, approval |
 
-Some read-only tools contact external services (`read_article`, `read_articles_batch`, `check_version`, remote `list_available_dates`). They are marked `network` in the catalog. Article-fetch hardening belongs to issue #11.
+Some read-only tools contact external services (`read_article`, `read_articles_batch`, `live_web_search`, `check_version`, remote `list_available_dates`). They are marked `network` in the catalog. Live web search sends a query to the configured provider and may incur charges, so it is excluded from recommendations. The recommender can suggest local web search history.
 
 ## Guard order
 
@@ -31,8 +31,8 @@ For a guarded tool with `guardrails: true` the server checks these in order and 
 
 1. Known tool name (`UNKNOWN_TOOL`) and a valid policy (`POLICY_INVALID`).
 2. Tool allowed by policy (`TOOL_NOT_PERMITTED`). Tools without a rule are denied.
-3. Transport allowed (`CONTEXT_NOT_AUTHORIZED`). The default is `stdio` only. The HTTP transport listens on 0.0.0.0 by default without authentication, so it gets no side effects unless the operator lists `http`.
-4. Arguments: unknown names and wrong types (`INVALID_ARGUMENTS`), per-tool scopes such as `max_days`, platform lists, `save_to_local` and message length (`SCOPE_EXCEEDED`), and channel allowlist (`DESTINATION_NOT_ALLOWED`). With guardrails on, `send_notification` requires an explicit `channels` list.
+3. Transport allowed (`CONTEXT_NOT_AUTHORIZED`). The default is `stdio` only. HTTP binds to `127.0.0.1` by default. Guarded HTTP calls require both `http` in the tool's `transports` and Bearer authentication through `MCP_HTTP_TOKEN`.
+4. The guard checks argument names, types and duplicate channel or platform IDs (`INVALID_ARGUMENTS`), per-tool limits such as `max_days`, platform lists, `save_to_local` and message length (`SCOPE_EXCEEDED`), and the channel allowlist (`DESTINATION_NOT_ALLOWED`). With guardrails on, `send_notification` requires an explicit `channels` list.
 5. Approval, unless the rule sets `require_approval: false`. The approval must match the SHA-256 digest of the tool name and its canonical arguments (`APPROVAL_REQUIRED`, `APPROVAL_INVALID`, `APPROVAL_EXPIRED`).
 
 ## Approving a request
@@ -72,7 +72,7 @@ The client is asked one noul question about whether the request tries to direct 
 
 - Start from `config/mcp_policy.example.yaml`. Every guarded tool is denied until you allow it.
 - Keep `require_approval: true` for `send_notification` and list only the channels the agent may use.
-- Keep side effects on `stdio`. Put HTTP behind authentication before you allow it there.
+- Keep side effects on `stdio`. If HTTP access is needed, set a private `MCP_HTTP_TOKEN` in the server environment and configure the client to send it as a Bearer token. Read-only tools also require this token when it is set.
 - Make the policy file and `approval_directory` writable only by the operator account. Do not give the agent shell or file write access to them.
 - Set `audit_log` to record guard decisions and recommendations. Entries hold tool names, codes, digests and approvers, never message bodies.
 - Prefer the default state directory or another path outside the checkout. Pending records include message text. The automatic `.gitignore` in `pending/` and `consumed/` is a backstop, not a reason to keep them in the tree.

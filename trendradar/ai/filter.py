@@ -15,6 +15,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from trendradar.ai.client import AIClient
 from trendradar.ai.prompt_loader import load_prompt_template
+from trendradar.source_trust import isolate_messages, screen_title
 
 
 @dataclass
@@ -36,14 +37,23 @@ class AIFilterResult:
 class AIFilter:
     """AI 智能筛选器"""
 
+    # Class defaults keep instances built without __init__ (e.g. in tests) on the same policy.
+    # The optional advisory classifier can only withhold more; deterministic screening always applies.
+    trust_client = None
+    router = None
+    withheld_count = 0
+
     def __init__(
         self,
         ai_config: Dict[str, Any],
         filter_config: Dict[str, Any],
         get_time_func: Callable,
         debug: bool = False,
+        router: Any = None,
     ):
         self.client = AIClient(ai_config)
+        # Optional run-scoped AIRouter. None keeps the existing single-model requests.
+        self.router = router
         self.filter_config = filter_config
         self.batch_size = filter_config.get("BATCH_SIZE", 200)
         self.get_time_func = get_time_func
@@ -116,6 +126,14 @@ class AIFilter:
 
         return content
 
+    def _chat(self, messages: List[Dict[str, str]]) -> str:
+        if self.router is None:
+            return self.client.chat(messages)
+        from trendradar.ai.routing import routed_chat
+
+        return routed_chat(self.router, self.client, messages,
+                           route=self.router.settings.filter_route, purpose="filter")
+
     def extract_tags(self, interests_content: str) -> List[Dict]:
         """
         阶段 A：从兴趣描述中提取结构化标签
@@ -144,7 +162,7 @@ class AIFilter:
             print(f"[AI Filter][DEBUG] === End of prompt ===")
 
         try:
-            response = self.client.chat(messages)
+            response = self._chat(messages)
 
             if self.debug:
                 print(f"\n[AI Filter][DEBUG] === Raw AI tag extraction response ===")
@@ -221,7 +239,7 @@ class AIFilter:
             print(f"[AI Filter][DEBUG] === End of prompt ===")
 
         try:
-            response = self.client.chat(messages)
+            response = self._chat(messages)
 
             if self.debug:
                 print(f"\n[AI Filter][DEBUG] === Raw AI tag update response ===")
@@ -338,6 +356,22 @@ class AIFilter:
             for t in tags
         )
 
+        # Headlines are untrusted source data: screen each one, keep IDs unchanged, and send
+        # only the visible text of the remaining headlines in a separate quoted data message.
+        screened_titles = []
+        for t in titles:
+            text = screen_title(t.get("title"), self.trust_client)
+            if text is not None:
+                screened_titles.append({**t, "title": text})
+        withheld = len(titles) - len(screened_titles)
+        self.withheld_count += withheld
+        if withheld:
+            print(f"[AI Filter] Withheld {withheld} headlines under the untrusted-source policy (left unmatched)")
+        if not screened_titles:
+            # Nothing to classify is a valid zero-match batch, not a failure to retry.
+            return []
+        titles = screened_titles
+
         # 构建新闻列表文本
         news_list = "\n".join(
             f"{t['id']}. [{t.get('source', '')}] {t['title']}"
@@ -349,12 +383,10 @@ class AIFilter:
         user_prompt = user_prompt.replace("{interests_content}", interests_content)
         user_prompt = user_prompt.replace("{tags_list}", tags_list)
         user_prompt = user_prompt.replace("{news_count}", str(len(titles)))
-        user_prompt = user_prompt.replace("{news_list}", news_list)
+        user_prompt = user_prompt.replace(
+            "{news_list}", "[Quoted source data: see sources.news_list in the data message]")
 
-        messages = []
-        if self.classify_system:
-            messages.append({"role": "system", "content": self.classify_system})
-        messages.append({"role": "user", "content": user_prompt})
+        messages = isolate_messages(self.classify_system, user_prompt, {"news_list": news_list})
 
         if self.debug:
             print(f"\n[AI Filter][DEBUG] === Classification prompt (headlines={len(titles)}, tags={len(tags)}) ===")
@@ -376,7 +408,7 @@ class AIFilter:
             print(f"[AI Filter][DEBUG] === End of prompt (length: {sum(len(m['content']) for m in messages)} characters) ===")
 
         try:
-            response = self.client.chat(messages)
+            response = self._chat(messages)
 
             return self._parse_classify_response(response, titles, tags)
         except Exception as e:
@@ -388,7 +420,7 @@ class AIFilter:
         response: str,
         titles: List[Dict],
         tags: List[Dict],
-    ) -> List[Dict]:
+    ) -> Optional[List[Dict]]:
         """解析分类的 AI 响应
 
         支持两种 JSON 格式：
@@ -396,25 +428,27 @@ class AIFilter:
         - 旧格式（嵌套）: [{"id": 1, "tags": [{"tag_id": 1, "score": 0.9}]}, ...]
 
         每条新闻只保留一个最高分的 tag，杜绝同一条出现在多个标签下。
+        解析失败时返回 None，保留批次重试机会。合法空数组 [] 表示没有匹配。
         """
         json_str = self._extract_json(response)
         if not json_str:
+            reason = "empty response" if not (response and response.strip()) else "could not extract JSON"
+            print(f"[AI Filter] Could not parse classification response ({reason})")
             if self.debug:
-                print(f"[AI Filter][DEBUG] Could not extract JSON from the classification response; first 500 characters: {(response or '')[:500]}")
-            return []
+                print(f"[AI Filter][DEBUG] First 500 characters of the classification response: {(response or '')[:500]}")
+            return None
 
         try:
             data = json.loads(json_str)
         except json.JSONDecodeError as e:
+            print(f"[AI Filter] JSON parsing failed for classification response: {e}")
             if self.debug:
-                print(f"[AI Filter][DEBUG] Classification response JSON parsing failed: {e}")
                 print(f"[AI Filter][DEBUG] First 500 characters of the extracted JSON: {json_str[:500]}")
-            return []
+            return None
 
         if not isinstance(data, list):
-            if self.debug:
-                print(f"[AI Filter][DEBUG] Classification response must be an array; received: {type(data).__name__}")
-            return []
+            print(f"[AI Filter] Classification response must be an array; received: {type(data).__name__}")
+            return None
 
         # 构建 id 映射
         title_ids = {t["id"] for t in titles}

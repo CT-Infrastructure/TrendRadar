@@ -13,8 +13,10 @@ import shutil
 import sys
 import tempfile
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
+from threading import RLock
 from typing import Dict, List, Optional
 
 try:
@@ -28,7 +30,7 @@ except ImportError:
     BotoConfig = None
     ClientError = Exception
 
-from trendradar.storage.base import StorageBackend, NewsData, RSSItem, RSSData
+from trendradar.storage.base import StorageBackend, NewsData, RSSItem, RSSData, SearchItem, SearchData
 from trendradar.storage.sqlite_mixin import SQLiteStorageMixin
 from trendradar.utils.time import (
     DEFAULT_TIMEZONE,
@@ -122,6 +124,8 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
         # 批量模式：延迟上传，避免频繁上传同一文件
         self._batch_mode = False
         self._batch_dirty: set = set()  # 待上传的 (date, db_type) 集合
+        self._jev_sync_lock = RLock()
+        self._jev_pending_uploads: set[str] = set()
 
         print(f"[Remote storage] Initialized; bucket: {bucket_name}; signature version: {signature_version}")
 
@@ -169,7 +173,7 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
 
         Args:
             date: 日期字符串
-            db_type: 数据库类型 ("news" 或 "rss")
+            db_type: 数据库类型 ("news"、"rss" 或 "search")
 
         Returns:
             本地临时文件路径
@@ -178,6 +182,18 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
         db_dir = self.temp_dir / db_type
         db_dir.mkdir(parents=True, exist_ok=True)
         return db_dir / f"{date_folder}.db"
+
+    def _db_exists(self, date: Optional[str] = None, db_type: str = "news") -> bool:
+        """检查本地临时库或远程对象是否存在（避免只读查重时创建空库）"""
+        date_folder = self._format_date_folder(date)
+        local_path = self.temp_dir / db_type / f"{date_folder}.db"
+        if local_path.exists():
+            return True
+        try:
+            r2_key = self._get_remote_db_key(date, db_type)
+            return self._check_object_exists(r2_key)
+        except Exception:
+            return False
 
     def _check_object_exists(self, r2_key: str) -> bool:
         """
@@ -208,6 +224,22 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
             print(f"[Remote storage] Error checking object existence ({r2_key}): {e}")
             raise
 
+    def _download_database(self, key: str, destination: Path) -> bool:
+        """Publish a complete SQLite snapshot without replacing an existing local file."""
+        with closing(self.s3_client.get_object(Bucket=self.bucket_name, Key=key)["Body"]) as body:
+            partial = tempfile.NamedTemporaryFile(dir=destination.parent, delete=False)
+            try:
+                with partial:
+                    for chunk in body.iter_chunks(chunk_size=1024 * 1024):
+                        partial.write(chunk)
+                try:
+                    destination.hardlink_to(partial.name)
+                except FileExistsError:
+                    return False
+                return True
+            finally:
+                Path(partial.name).unlink(missing_ok=True)
+
     def _download_sqlite(self, date: Optional[str] = None, db_type: str = "news") -> Optional[Path]:
         """
         从远程存储下载当天的 SQLite 文件到本地临时目录
@@ -236,10 +268,7 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
         try:
             # 使用 get_object + iter_chunks 替代 download_file
             # iter_chunks 会自动处理 chunked transfer encoding
-            response = self.s3_client.get_object(Bucket=self.bucket_name, Key=r2_key)
-            with open(local_path, 'wb') as f:
-                for chunk in response['Body'].iter_chunks(chunk_size=1024*1024):
-                    f.write(chunk)
+            self._download_database(r2_key, local_path)
             self._downloaded_files.append(local_path)
             print(f"[Remote storage] Downloaded: {r2_key} -> {local_path}")
             return local_path
@@ -258,15 +287,45 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
 
     def begin_batch(self):
         """开启批量模式：延迟上传，避免频繁上传同一文件"""
-        self._batch_mode = True
-        self._batch_dirty.clear()
+        with self._jev_sync_lock:
+            self._batch_mode = True
+            self._batch_dirty.clear()
 
     def end_batch(self):
         """结束批量模式：统一上传所有脏数据库"""
-        self._batch_mode = False
-        for date, db_type in self._batch_dirty:
-            self._upload_sqlite(date, db_type)
-        self._batch_dirty.clear()
+        with self._jev_sync_lock:
+            self._batch_mode = False
+            self._batch_dirty.update((day, "news") for day in self._jev_pending_uploads)
+            for date, db_type in self._batch_dirty:
+                if self._upload_sqlite(date, db_type) and db_type == "news":
+                    self._jev_pending_uploads.discard(date)
+            self._batch_dirty.clear()
+            if self._jev_pending_uploads:
+                raise OSError("Could not upload the Jev decision database")
+
+    def _get_db_path(self, date=None, db_type="news"):
+        path = self._get_local_db_path(date, db_type)
+        if not path.exists():
+            self._download_sqlite(date, db_type)
+        return path
+
+    def _sync_jev_day(self, date):
+        if not self._upload_sqlite(date):
+            raise OSError("Could not upload the Jev decision database")
+        if not self._batch_mode:
+            self._jev_pending_uploads.discard(date)
+
+    def get_jev_decision_history(self, key, *, limit=None):
+        with self._jev_sync_lock:
+            if key.date in self._jev_pending_uploads and not self._batch_mode:
+                self._sync_jev_day(key.date)
+            return super().get_jev_decision_history(key, limit=limit)
+
+    def save_jev_decision(self, record):
+        with self._jev_sync_lock:
+            super().save_jev_decision(record)
+            self._jev_pending_uploads.add(record.key.date)
+            self._sync_jev_day(record.key.date)
 
     def _upload_sqlite(self, date: Optional[str] = None, db_type: str = "news") -> bool:
         """
@@ -335,17 +394,9 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
         Returns:
             数据库连接
         """
-        local_path = self._get_local_db_path(date, db_type)
-        db_path = str(local_path)
+        db_path = str(self._get_db_path(date, db_type))
 
         if db_path not in self._db_connections:
-            # 确保目录存在
-            local_path.parent.mkdir(parents=True, exist_ok=True)
-
-            # 如果本地不存在，尝试从远程存储下载
-            if not local_path.exists():
-                self._download_sqlite(date, db_type)
-
             conn = sqlite3.connect(db_path)
             conn.row_factory = sqlite3.Row
             self._init_tables(conn, db_type)
@@ -485,6 +536,56 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
     def get_latest_rss_data(self, date: Optional[str] = None) -> Optional[RSSData]:
         """获取最新一次抓取的 RSS 数据"""
         return self._get_latest_rss_data_impl(date)
+
+    # ========================================
+    # 联网搜索数据存储方法
+    # ========================================
+
+    def save_search_data(self, data: SearchData) -> bool:
+        """保存联网搜索数据到远程存储"""
+        success, new_count, updated_count = self._save_search_data_impl(data, "[远程存储]")
+        if not success:
+            return False
+
+        log_parts = [f"[远程存储] 联网搜索处理完成：新增 {new_count} 条"]
+        if updated_count > 0:
+            log_parts.append(f"更新 {updated_count} 条")
+        print("，".join(log_parts))
+
+        if self._upload_sqlite(data.date, db_type="search"):
+            print("[远程存储] 联网搜索数据已同步到远程存储")
+            return True
+        else:
+            print("[远程存储] 联网搜索数据上传远程存储失败")
+            return False
+
+    def get_search_data(self, date: Optional[str] = None) -> Optional[SearchData]:
+        """获取指定日期的所有联网搜索数据"""
+        return self._get_search_data_impl(date)
+
+    def get_latest_search_data(self, date: Optional[str] = None) -> Optional[SearchData]:
+        """获取最新一次抓取的联网搜索数据"""
+        return self._get_latest_search_data_impl(date)
+
+    def detect_new_search_items(
+        self, current_data: SearchData, dedup_days: int = 7
+    ) -> Dict[str, List[SearchItem]]:
+        """检测新增的联网搜索条目（支持跨天去重）"""
+        return self._detect_new_search_items_impl(current_data, dedup_days=dedup_days)
+
+    def get_search_query_cache(self, prompt_hash: str, date: Optional[str] = None):
+        return self._get_search_query_cache_impl(prompt_hash, date)
+
+    def save_search_query_cache(
+        self, prompt_hash: str, original_text: str, rewritten_queries: List[str],
+        ori_question: str = "", date: Optional[str] = None
+    ) -> bool:
+        ok = self._save_search_query_cache_impl(
+            prompt_hash, original_text, rewritten_queries, ori_question, date
+        )
+        if ok:
+            self._upload_sqlite(date, db_type="search")
+        return ok
 
     # ========================================
     # AI 智能筛选存储方法
@@ -665,6 +766,14 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
         if db_connections:
             db_connections.clear()
 
+        # Never remove the only copy of a committed Jev attempt after an
+        # interrupted upload. Explicit cleanup retries and names the recovery file.
+        if getattr(self, "_jev_pending_uploads", None):
+            try:
+                self.end_batch()
+            except OSError as error:
+                raise OSError(f"Jev decision databases awaiting upload in {self.temp_dir / 'news'}") from error
+
         # 删除临时目录
         temp_dir = getattr(self, "temp_dir", None)
         if temp_dir:
@@ -698,40 +807,37 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
         cutoff_date = self._get_configured_time() - timedelta(days=retention_days)
 
         try:
-            # 列出远程存储中 news/ 前缀下的所有对象
+            # 列出远程存储中 news/、rss/、search/ 前缀下的所有对象
             paginator = self.s3_client.get_paginator('list_objects_v2')
-            pages = paginator.paginate(Bucket=self.bucket_name, Prefix="news/")
-
-            # 收集需要删除的对象键
             objects_to_delete = []
-            deleted_dates = set()
+            deleted_keys = []
 
-            for page in pages:
-                if 'Contents' not in page:
-                    continue
+            for db_type in ("news", "rss", "search"):
+                pages = paginator.paginate(Bucket=self.bucket_name, Prefix=f"{db_type}/")
+                pattern = re.compile(rf'{db_type}/(\d{{4}})-(\d{{2}})-(\d{{2}})\.db$')
 
-                for obj in page['Contents']:
-                    key = obj['Key']
-
-                    # 解析日期（格式: news/YYYY-MM-DD.db）
-                    folder_date = None
-                    date_str = None
-                    try:
-                        date_match = re.match(r'news/(\d{4})-(\d{2})-(\d{2})\.db$', key)
-                        if date_match:
-                            folder_date = datetime(
-                                int(date_match.group(1)),
-                                int(date_match.group(2)),
-                                int(date_match.group(3)),
-                                tzinfo=pytz.timezone(self.timezone)
-                            )
-                            date_str = f"{date_match.group(1)}-{date_match.group(2)}-{date_match.group(3)}"
-                    except Exception:
+                for page in pages:
+                    if 'Contents' not in page:
                         continue
 
-                    if folder_date and folder_date < cutoff_date:
-                        objects_to_delete.append({'Key': key})
-                        deleted_dates.add(date_str)
+                    for obj in page['Contents']:
+                        key = obj['Key']
+                        folder_date = None
+                        try:
+                            date_match = pattern.match(key)
+                            if date_match:
+                                folder_date = datetime(
+                                    int(date_match.group(1)),
+                                    int(date_match.group(2)),
+                                    int(date_match.group(3)),
+                                    tzinfo=pytz.timezone(self.timezone)
+                                )
+                        except Exception:
+                            continue
+
+                        if folder_date and folder_date < cutoff_date:
+                            objects_to_delete.append({'Key': key})
+                            deleted_keys.append(key)
 
             # 批量删除对象（每次最多 1000 个）
             if objects_to_delete:
@@ -747,9 +853,9 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
                     except Exception as e:
                         print(f"[Remote storage] Batch deletion failed: {e}")
 
-                deleted_count = len(deleted_dates)
-                for date_str in sorted(deleted_dates):
-                    print(f"[Remote storage] Cleaning up expired data: news/{date_str}.db")
+                deleted_count = len(deleted_keys)
+                for key in sorted(deleted_keys):
+                    print(f"[Remote storage] Cleaning up expired data: {key}")
 
                 print(f"[Remote storage] Removed {deleted_count} expired daily database files")
 
@@ -801,8 +907,7 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
             date_str = date.strftime("%Y-%m-%d")
 
             # 本地目标路径
-            local_date_dir = local_dir / date_str
-            local_db_path = local_date_dir / "news.db"
+            local_db_path = local_dir / "news" / f"{date_str}.db"
 
             # 如果本地已存在，跳过
             if local_db_path.exists():
@@ -819,13 +924,10 @@ class RemoteStorageBackend(SQLiteStorageMixin, StorageBackend):
 
             # 下载（使用 get_object + iter_chunks 处理 chunked encoding）
             try:
-                local_date_dir.mkdir(parents=True, exist_ok=True)
-                response = self.s3_client.get_object(Bucket=self.bucket_name, Key=remote_key)
-                with open(local_db_path, 'wb') as f:
-                    for chunk in response['Body'].iter_chunks(chunk_size=1024*1024):
-                        f.write(chunk)
-                print(f"[Remote storage] Pulled: {remote_key} -> {local_db_path}")
-                pulled_count += 1
+                local_db_path.parent.mkdir(parents=True, exist_ok=True)
+                if self._download_database(remote_key, local_db_path):
+                    print(f"[Remote storage] Pulled: {remote_key} -> {local_db_path}")
+                    pulled_count += 1
             except Exception as e:
                 print(f"[Remote storage] Pull failed ({date_str}): {e}")
 

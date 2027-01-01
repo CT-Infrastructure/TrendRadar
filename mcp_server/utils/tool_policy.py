@@ -77,6 +77,10 @@ TOOL_CATALOG: Mapping[str, ToolSpec] = dict((
     _spec("get_latest_rss", category=Category.SEARCH),
     _spec("search_rss", category=Category.SEARCH),
     _spec("get_rss_feeds_status"),
+    _spec("get_latest_web_search", category=Category.SEARCH),
+    _spec("search_web_history", category=Category.SEARCH),
+    _spec("get_web_search_status"),
+    _spec("live_web_search", network=True),  # Requires a provider call. Never recommend it.
     _spec("get_news_by_date", category=Category.SEARCH),
     _spec("analyze_topic_trend", category=Category.TREND_ANALYSIS),
     _spec("analyze_data_insights", category=Category.TREND_ANALYSIS),
@@ -203,7 +207,7 @@ class ToolPolicy:
             raise PolicyError("policy must be a mapping")
         if set(raw) - keys:
             raise PolicyError(f"unknown policy keys: {', '.join(sorted(map(str, set(raw) - keys)))}")
-        if raw.get("version") != 1:
+        if type(raw.get("version")) is not int or raw["version"] != 1:
             raise PolicyError("policy version must be 1")
         values: dict[str, Any] = {"source": source}
         for key in ("guardrails", "recommendation", "jev_review"):
@@ -259,20 +263,24 @@ def load_policy(project_root: str | os.PathLike | None = None,
                 environ: Mapping[str, str] | None = None) -> ToolPolicy:
     """Load the operator policy. Absent default file: disabled. Anything else wrong: fail closed."""
     environ = os.environ if environ is None else environ
-    root = Path(project_root) if project_root else Path.cwd()
+    root = Path(project_root).absolute() if project_root else Path.cwd()
     explicit = environ.get(POLICY_ENV, "").strip()
     path = Path(explicit) if explicit else root / DEFAULT_POLICY_PATH
     if not path.is_absolute():
         path = root / path
-    if not explicit and not path.exists():
-        return ToolPolicy()
     try:
+        if not explicit:
+            try:
+                path.lstat()
+            except FileNotFoundError:
+                return ToolPolicy()
         if not path.is_file():
             raise PolicyError("policy file not found")
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
         return ToolPolicy.parse(raw, base=root, source=str(path), state_directory=state_directory(environ))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError, PolicyError) as error:
-        return ToolPolicy.fail_closed(str(path), f"{type(error).__name__}: {error}")
+    except (OSError, ValueError, RuntimeError, yaml.YAMLError) as error:
+        # Parser diagnostics may contain configuration values. Never return them to a caller.
+        return ToolPolicy.fail_closed(str(path), f"{type(error).__name__}: check the MCP policy file")
 
 
 def request_digest(tool: str, arguments: Mapping[str, Any]) -> str:
@@ -298,9 +306,11 @@ def _bool(arguments, key, default=False):
 
 
 def _identifiers(value, key):
-    if not isinstance(value, list) or not value or not all(isinstance(v, str) and _IDENTIFIER.match(v) for v in value):
+    if not isinstance(value, list) or not value or not all(isinstance(v, str) and _IDENTIFIER.fullmatch(v) for v in value):
         raise Denied("INVALID_ARGUMENTS", f"{key} must be a nonempty list of lowercase identifiers")
-    return sorted(set(value))
+    if len(value) != len(set(value)):
+        raise Denied("INVALID_ARGUMENTS", f"{key} must not contain duplicates")
+    return sorted(value)
 
 
 def canonical_arguments(tool: str, arguments: Mapping[str, Any], rule: ToolRule) -> dict:
@@ -521,10 +531,11 @@ class GuardDecision:
 class SideEffectGuard:
     """Deterministic gate in front of data-mutating and external tools."""
 
-    def __init__(self, policy: ToolPolicy, *, transport: str = "stdio",
+    def __init__(self, policy: ToolPolicy, *, transport: str = "stdio", authenticated_http: bool = False,
                  clock: Callable[[], datetime] | None = None):
         self.policy = policy
         self.transport = transport
+        self.authenticated_http = authenticated_http
         self.clock = clock or (lambda: _now())
         self.approvals = (ApprovalStore(policy.approval_directory, policy.approvers,
                                         policy.approval_max_ttl_seconds, clock)
@@ -551,6 +562,9 @@ class SideEffectGuard:
         if self.transport not in rule.transports:
             return GuardDecision(False, "CONTEXT_NOT_AUTHORIZED", tool, effect,
                                  f"the policy does not allow this tool over {self.transport}")
+        if self.transport == "http" and not self.authenticated_http:
+            return GuardDecision(False, "CONTEXT_NOT_AUTHORIZED", tool, effect,
+                                 "guarded HTTP calls require MCP_HTTP_TOKEN authentication")
         try:
             canonical = canonical_arguments(tool, arguments, rule)
         except Denied as denied:

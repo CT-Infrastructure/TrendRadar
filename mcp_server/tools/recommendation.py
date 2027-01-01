@@ -48,9 +48,9 @@ _CATEGORY_TERMS = {
 }
 # Mentions of side effects are detected so the result can abstain and point at the approval gate.
 _SIDE_EFFECT_TERMS = {
-    "send_notification": _terms(r"send", r"notify", r"notifications?", r"push", r"alert", r"broadcast",
+    "send_notification": _terms(r"send_notification", r"send", r"notify", r"notifications?", r"push", r"alert", r"broadcast",
                                 r"webhook", r"e-?mail", r"slack", r"telegram", "发送", "推送", "通知"),
-    "trigger_crawl": _terms(r"crawl\w*", r"scrap(?:e|ing)", r"refresh (?:the )?data", "爬取", "抓取"),
+    "trigger_crawl": _terms(r"trigger_crawl", r"crawl\w*", r"scrap(?:e|ing)", r"refresh (?:the )?data", "爬取", "抓取"),
     "sync_from_remote": _terms(r"sync\w*", r"(?:download|pull) (?:from )?remote", "同步"),
 }
 
@@ -162,8 +162,9 @@ def recommend(request: Any, candidate_tools: Sequence[str] | None = None, *,
                   side_effect_tools_mentioned=mentioned, requires_human_approval=bool(mentioned))
 
     def abstain(reason: str, confidence: float = 0.0, alternatives=()) -> ToolRecommendation:
+        allowed = [name for name in alternatives if candidates is None or name in candidates]
         result = ToolRecommendation("abstain", None, None, None, round(confidence, 2), rationale=rationale,
-                                    alternatives=list(alternatives), abstain_reason=reason, **common)
+                                    alternatives=allowed, abstain_reason=reason, **common)
         audit(policy, {"event": "recommendation", "status": "abstain", "reason": reason, "request_digest": digest})
         return result
 
