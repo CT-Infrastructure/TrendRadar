@@ -22,6 +22,7 @@ from trendradar.utils.time import DEFAULT_TIMEZONE, is_within_days, calculate_da
 from trendradar.ai import AIAnalyzer, AIAnalysisResult
 from trendradar.ai.routing import high_significance_from
 from trendradar.core.scheduler import ResolvedSchedule
+from trendradar.notification.policy import NotificationPolicy, dispatch_filtered_digest, translated_title_index
 from trendradar.commands import check_all_versions, run_doctor, run_test_notification, handle_status_commands
 from trendradar.commands.version import _fetch_remote_version, _parse_version
 
@@ -765,9 +766,11 @@ class NewsAnalyzer:
         # 翻译 RSS、独立展示区与联网搜索内容（如果启用）— 在 HTML 生成前执行，确保网页版也能展示翻译内容
         trans_config = self.ctx.config.get("AI_TRANSLATION", {})
         translate_report_func = None  # 供 HTML 翻译热榜 report_data（在过滤之后翻译）
+        self._original_notification_titles = {}
         if trans_config.get("ENABLED", False):
             dispatcher = self.ctx.create_notification_dispatcher()
             display_regions = self.ctx.config.get("DISPLAY", {}).get("REGIONS", {})
+            original = (rss_items, rss_new_items, standalone_data)
             _, rss_items, rss_new_items, standalone_data = \
                 dispatcher.translate_content(
                     report_data={"stats": [], "new_titles": []},
@@ -775,6 +778,10 @@ class NewsAnalyzer:
                     rss_new_items=rss_new_items,
                     standalone_data=standalone_data,
                     display_regions=display_regions,
+                )
+            if NotificationPolicy.for_config(self.ctx.config).enabled:
+                self._original_notification_titles = translated_title_index(
+                    original, (rss_items, rss_new_items, standalone_data)
                 )
             if search_items or search_new_items:
                 search_items, search_new_items = dispatcher.translate_search_items(
@@ -851,6 +858,92 @@ class NewsAnalyzer:
             print("[Significance] Observation failed; report and notifications are unchanged")
             return None
 
+    def _apply_notification_policy(
+        self,
+        policy: NotificationPolicy,
+        stats: List[Dict],
+        rss_items: Optional[List[Dict]],
+        rss_new_items: Optional[List[Dict]],
+        new_titles: Optional[Dict],
+        id_to_name: Optional[Dict],
+        standalone_data: Optional[Dict],
+        mode: str,
+        schedule: Optional[ResolvedSchedule],
+    ) -> Tuple[List[Dict], Optional[List[Dict]], Optional[List[Dict]], Optional[Dict], Optional[Dict], bool]:
+        """
+        Route scored items (opt-in), send urgent alerts, and prune no_push items from the digest.
+
+        Pruning covers every pushed digest section (hotlist stats, hotlist new titles, RSS stats,
+        RSS new items, standalone). The HTML report and storage are produced earlier and keep
+        every item.
+
+        The final return value indicates whether the digest needs its own filtered HTML.
+        """
+        from trendradar.notification.policy import (
+            InMemoryDedupStore,
+            JsonFileDedupStore,
+            Route,
+            build_dispatcher_urgent_senders,
+            candidates_from_significance_report,
+            configured_channel_names,
+            deliver_urgent,
+            index_report_titles,
+            prune_new_titles,
+            prune_report_groups,
+            prune_standalone,
+            summarize_for_log,
+        )
+
+        original_titles = getattr(self, "_original_notification_titles", {})
+        try:
+            cfg = policy.config
+            now = self.ctx.get_time()
+            title_index = index_report_titles(stats, rss_items, original_titles)
+            report = getattr(self, "significance_report", None)
+            if report is None:
+                print("[NotificationPolicy] No significance scores; every item routes to the digest")
+            candidates = candidates_from_significance_report(report, now, title_index)
+            store = (
+                JsonFileDedupStore(cfg.dedup_state_file)
+                if cfg.dedup_state_file
+                else InMemoryDedupStore()
+            )
+            configured = [c for c in configured_channel_names(self.ctx.config) if c != "email"]
+            result = policy.evaluate(
+                candidates,
+                now=now,
+                push_allowed=bool(getattr(schedule, "push", True)),
+                configured_channels=configured,
+                dedup_store=store,
+            )
+        except Exception as exc:
+            print(f"[NotificationPolicy] Policy failed ({type(exc).__name__}); sending the digest unchanged")
+            return stats, rss_items, rss_new_items, new_titles, standalone_data, False
+
+        self.notification_policy_result = result
+        self.notification_policy_deliveries = []
+        try:
+            dispatcher = self.ctx.create_notification_dispatcher()
+            senders = build_dispatcher_urgent_senders(
+                dispatcher, title_index, proxy_url=self.proxy_url, mode=mode
+            )
+            attempts = deliver_urgent(
+                result, senders, now=now, max_attempts=cfg.max_delivery_attempts, dedup_store=store
+            )
+            self.notification_policy_deliveries = attempts
+            print(f"[NotificationPolicy] {summarize_for_log(result, attempts)}")
+        except Exception as exc:
+            print(f"[NotificationPolicy] Urgent delivery failed ({type(exc).__name__}); retaining digest exclusions")
+
+        muted = [d.article_key for d in result.by_route(Route.NO_PUSH)] if cfg.digest_excludes_no_push else []
+        if muted:
+            stats = prune_report_groups(stats, "hotlist", muted) or []
+            rss_items = prune_report_groups(rss_items, "rss", muted, original_titles)
+            rss_new_items = prune_report_groups(rss_new_items, "rss", muted, original_titles)
+            new_titles = prune_new_titles(new_titles, id_to_name, muted)
+            standalone_data = prune_standalone(standalone_data, muted, original_titles)
+        return stats, rss_items, rss_new_items, new_titles, standalone_data, bool(muted)
+
     def _send_notification_if_needed(
         self,
         stats: List[Dict],
@@ -889,6 +982,30 @@ class NewsAnalyzer:
             and has_notification
             and has_any_content
         ):
+            # A once-only window applies to both urgent sends and the regular digest.
+            if schedule.once_push and schedule.period_key:
+                scheduler = self.ctx.create_scheduler()
+                date_str = self.ctx.format_date()
+                if scheduler.already_executed(schedule.period_key, "push", date_str):
+                    print(f"[Notification] Scheduler: period {schedule.period_name or schedule.period_key} was already sent today; skipping")
+                    return False
+                print(f"[Notification] Scheduler: period {schedule.period_name or schedule.period_key} is being sent for the first time today")
+
+            filtered = False
+            policy = NotificationPolicy.for_config(cfg)
+            if policy.enabled:
+                (
+                    stats, rss_items, rss_new_items, new_titles, standalone_data, filtered
+                ) = self._apply_notification_policy(
+                    policy, stats, rss_items, rss_new_items, new_titles, id_to_name,
+                    standalone_data, mode, schedule,
+                )
+                news_count = sum(len(stat.get("titles", [])) for stat in stats) if stats else 0
+                rss_count = sum(stat.get("count", 0) for stat in rss_items) if rss_items else 0
+                if not (self._has_valid_content(stats, new_titles) or rss_items or has_search_content):
+                    print("[NotificationPolicy] Nothing left for the digest after routing; skipping digest")
+                    return False
+
             # 输出推送内容统计
             content_parts = []
             if news_count > 0:
@@ -905,17 +1022,11 @@ class NewsAnalyzer:
                 print("[Notification] Scheduler: notifications are disabled for the current period")
                 return False
 
-            if schedule.once_push and schedule.period_key:
-                scheduler = self.ctx.create_scheduler()
-                date_str = self.ctx.format_date()
-                if scheduler.already_executed(schedule.period_key, "push", date_str):
-                    print(f"[Notification] Scheduler: period {schedule.period_name or schedule.period_key} was already sent today; skipping")
-                    return False
-                else:
-                    print(f"[Notification] Scheduler: period {schedule.period_name or schedule.period_key} is being sent for the first time today")
-
             # AI 分析：优先使用传入的结果，避免重复分析
-            if ai_result is None:
+            if filtered:
+                # The aggregate analysis was written from the unfiltered archive.
+                ai_result = None
+            elif ai_result is None:
                 ai_config = cfg.get("AI_ANALYSIS", {})
                 if ai_config.get("ENABLED", False):
                     ai_result = self._run_ai_analysis(
@@ -931,7 +1042,7 @@ class NewsAnalyzer:
             # 注入元数据（用于推送头部展示）
             report_data["hotlist_total"] = self._hotlist_total_count
             report_data["platform_total"] = len(self.ctx.platform_ids) if self.ctx.config["ENABLE_CRAWLER"] else 0
-            report_data["rss_matched_count"] = self._rss_matched_count
+            report_data["rss_matched_count"] = rss_count if filtered else self._rss_matched_count
             report_data["rss_total_count"] = self._rss_total_count
             report_data["rss_source_total"] = self._rss_source_total
             report_data["rss_source_failed"] = self._rss_source_failed
@@ -947,7 +1058,7 @@ class NewsAnalyzer:
             # 使用 NotificationDispatcher 发送到所有渠道
             # RSS/独立展示区/联网搜索数据已在分析流水线中翻译过，跳过重复翻译（仅翻译热榜 report_data）
             dispatcher = self.ctx.create_notification_dispatcher()
-            results = dispatcher.dispatch_all(
+            digest = dict(
                 report_data=report_data,
                 report_type=report_type,
                 update_info=update_info_to_send,
@@ -961,6 +1072,10 @@ class NewsAnalyzer:
                 ai_analysis=ai_result,
                 standalone_data=standalone_data,
                 skip_translation=True,
+            )
+            results = (
+                dispatch_filtered_digest(self.ctx, dispatcher, digest)
+                if filtered else dispatcher.dispatch_all(**digest)
             )
 
             if not results:
