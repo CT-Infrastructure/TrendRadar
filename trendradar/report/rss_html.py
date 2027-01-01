@@ -8,6 +8,7 @@ RSS HTML 报告渲染模块
 from datetime import datetime
 from typing import Dict, List, Optional, Callable
 
+from trendradar.report.branding import FONT_FACE_CSS, MARK_DATA_URI
 from trendradar.report.helpers import html_escape
 
 
@@ -43,15 +44,19 @@ def render_rss_html_content(
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>RSS Feed Updates</title>
+        <!--EMAIL_STRIP_START--><link rel="icon" type="image/png" href='""" + MARK_DATA_URI + """'><!--EMAIL_STRIP_END-->
         <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" integrity="sha512-BNaRQnYJYiPSqHHDb58B0yaPfCu+Wgds8Gp/gU33kqBtgNS4tSPHuGibyoeqMV/TJlSKda6FXzoEyYGjTe+vXA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
         <style>
+            /*EMAIL_STRIP_CSS_START*/
+""" + FONT_FACE_CSS + """
+            /*EMAIL_STRIP_CSS_END*/
             * { box-sizing: border-box; }
             body {
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+                font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
                 margin: 0;
                 padding: 16px;
-                background: #fafafa;
-                color: #333;
+                background: #F8FAFC;
+                color: #0F172A;
                 line-height: 1.5;
             }
 
@@ -65,11 +70,12 @@ def render_rss_html_content(
             }
 
             .header {
-                background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+                background: linear-gradient(135deg, #0F172A 0%, #001F3F 100%);
                 color: white;
                 padding: 32px 24px;
                 text-align: center;
                 position: relative;
+                border-bottom: 2px solid #FFC300;
             }
 
             .save-buttons {
@@ -111,7 +117,7 @@ def render_rss_html_content(
 
             .header-title {
                 font-size: 22px;
-                font-weight: 700;
+                font-weight: 600;
                 margin: 0 0 20px 0;
             }
 
@@ -157,17 +163,17 @@ def render_rss_html_content(
                 justify-content: space-between;
                 margin-bottom: 16px;
                 padding-bottom: 8px;
-                border-bottom: 2px solid #10b981;
+                border-bottom: 2px solid #00A7FD;
             }
 
             .feed-name {
                 font-size: 16px;
                 font-weight: 600;
-                color: #059669;
+                color: #005ADD;
             }
 
             .feed-count {
-                color: #666;
+                color: #475569;
                 font-size: 13px;
                 font-weight: 500;
             }
@@ -175,9 +181,9 @@ def render_rss_html_content(
             .rss-item {
                 margin-bottom: 16px;
                 padding: 16px;
-                background: #f9fafb;
+                background: #F8FAFC;
                 border-radius: 8px;
-                border-left: 3px solid #10b981;
+                border-left: 3px solid #00A7FD;
             }
 
             .rss-item:last-child {
@@ -193,12 +199,12 @@ def render_rss_html_content(
             }
 
             .rss-time {
-                color: #6b7280;
+                color: #475569;
                 font-size: 12px;
             }
 
             .rss-author {
-                color: #059669;
+                color: #005ADD;
                 font-size: 12px;
                 font-weight: 500;
             }
@@ -206,13 +212,13 @@ def render_rss_html_content(
             .rss-title {
                 font-size: 15px;
                 line-height: 1.5;
-                color: #1a1a1a;
+                color: #0F172A;
                 margin: 0 0 8px 0;
                 font-weight: 500;
             }
 
             .rss-link {
-                color: #2563eb;
+                color: #005ADD;
                 text-decoration: none;
             }
 
@@ -221,12 +227,12 @@ def render_rss_html_content(
             }
 
             .rss-link:visited {
-                color: #7c3aed;
+                color: #1E3A8A;
             }
 
             .rss-summary {
                 font-size: 13px;
-                color: #6b7280;
+                color: #475569;
                 line-height: 1.6;
                 margin: 0;
                 display: -webkit-box;
@@ -238,32 +244,50 @@ def render_rss_html_content(
             .footer {
                 margin-top: 32px;
                 padding: 20px 24px;
-                background: #f8f9fa;
-                border-top: 1px solid #e5e7eb;
+                background: #F8FAFC;
+                border-top: 1px solid #E2E8F0;
                 text-align: center;
             }
 
             .footer-content {
                 font-size: 13px;
-                color: #6b7280;
+                color: #475569;
                 line-height: 1.6;
             }
 
             .footer-link {
-                color: #059669;
+                color: #005ADD;
                 text-decoration: none;
                 font-weight: 500;
                 transition: color 0.2s ease;
             }
 
             .footer-link:hover {
-                color: #10b981;
+                color: #1E3A8A;
                 text-decoration: underline;
             }
 
             .project-name {
                 font-weight: 600;
-                color: #374151;
+                color: #1E293B;
+            }
+
+            /* 品牌元素：页眉小标题与页脚标识 */
+            .header-eyebrow {
+                position: relative;
+                z-index: 2;
+                margin: 0 0 6px 0;
+                color: #00A7FD;
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: 0.14em;
+            }
+            button, input { font-family: inherit; }
+            .footer-mark {
+                display: block;
+                width: 32px;
+                height: 32px;
+                margin: 0 auto 10px;
             }
 
             @media (max-width: 480px) {
@@ -295,6 +319,7 @@ def render_rss_html_content(
                 <div class="save-buttons">
                     <button class="save-btn" onclick="saveAsImage()">Save as image</button>
                 </div>
+                <div class="header-eyebrow">COMPLETETECH LLC</div>
                 <div class="header-title">RSS Feed Updates</div>
                 <div class="header-info">
                     <div class="info-item">
@@ -395,10 +420,10 @@ def render_rss_html_content(
 
             <div class="footer">
                 <div class="footer-content">
-                    Generated by <span class="project-name">TrendRadar</span> ·
-                    <a href="https://github.com/sansan0/TrendRadar" target="_blank" class="footer-link">
-                        Open source on GitHub
-                    </a>
+                    <!--EMAIL_STRIP_START--><img class="footer-mark" src='""" + MARK_DATA_URI + """' width="32" height="32" alt=""><!--EMAIL_STRIP_END-->
+                    Built by <a href="https://www.complete.tech" target="_blank" class="footer-link">CompleteTech LLC</a> · Innovation at Every Integration
+                    <br>
+                    Based on <a href="https://github.com/sansan0/TrendRadar" target="_blank" class="footer-link"><span class="project-name">TrendRadar</span> by sansan0</a>
                 </div>
             </div>
         </div>

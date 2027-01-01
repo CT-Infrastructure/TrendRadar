@@ -168,7 +168,9 @@ class EnglishAIConfigurationTests(unittest.TestCase):
             self.assertEqual(result.core_trends, "中文修复后")
             self.assertEqual(client.chat.call_count, 2)
             original_messages = client.chat.call_args_list[0].args[0]
-            self.assertIn("Daily Summary; English;", original_messages[-1]["content"])
+            # Instructions and quoted source data travel in separate messages.
+            self.assertIn("Daily Summary; English;", original_messages[-2]["content"])
+            self.assertNotIn("中文新闻", original_messages[-2]["content"])
             self.assertIn("中文新闻", original_messages[-1]["content"])
             repair_messages = client.chat.call_args_list[1].args[0]
             self.assertIn("You repair malformed JSON.", repair_messages[0]["content"])

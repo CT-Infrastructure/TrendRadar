@@ -345,6 +345,12 @@ class RoutingTests(TestCase):
         strict = _enabled(accept_verified_source=False)
         self.assertEqual(self.evaluate([cand], policy=strict).decisions[0].route, Route.REVIEW)
 
+    def test_a_single_unverified_source_is_never_enough_for_an_alert(self):
+        for minimum in (0, 1):
+            policy = _enabled(min_corroborating_sources=minimum, accept_verified_source=False)
+            single = _cand("s", corroborating_sources=1)
+            self.assertEqual(self.evaluate([single], policy=policy).decisions[0].route, Route.REVIEW)
+
     def test_human_approval_gate(self):
         policy = _enabled(require_human_approval=True)
         r = self.evaluate([_cand("h"), _cand("ok", human_approved=True)], policy=policy)

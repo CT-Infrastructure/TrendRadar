@@ -131,6 +131,7 @@ def _analyzer(policy=None, significance=None, drop_policy_key=False):
     config["BATCH_SEND_INTERVAL"] = 0
     config["AI_ANALYSIS"] = dict(config.get("AI_ANALYSIS", {}), ENABLED=False)
     config["AI_TRANSLATION"] = dict(config.get("AI_TRANSLATION", {}), ENABLED=False)
+    config["JEV"] = dict(config["JEV"], enabled=True, mode="hybrid")
     if drop_policy_key:
         config.pop("NOTIFICATION_POLICY", None)
     elif policy is not None:
@@ -149,6 +150,8 @@ def _analyzer(policy=None, significance=None, drop_policy_key=False):
     analyzer._rss_total_count = 0
     analyzer._rss_source_total = 0
     analyzer._rss_source_failed = 0
+    analyzer._search_topic_total = analyzer._search_topic_failed = 0
+    analyzer._search_total_count = analyzer._search_matched_count = analyzer._search_new_count = 0
     if significance is not None:
         analyzer.significance_report = significance
     return analyzer
@@ -161,7 +164,7 @@ def _schedule(push=True):
     )
 
 
-def _send(analyzer, push=True):
+def _send(analyzer, push=True, *, schedule=None, stats=None, search_items=None):
     recorder = _Recorder()
     with patch("trendradar.notification.senders.requests.post", side_effect=recorder.post), patch(
         "trendradar.notification.senders.smtplib.SMTP", side_effect=_blocked
@@ -171,10 +174,10 @@ def _send(analyzer, push=True):
         "socket.getaddrinfo", side_effect=_blocked
     ), patch("trendradar.__main__.NewsAnalyzer._get_mode_strategy", return_value={"mode_name": "current"}):
         returned = analyzer._send_notification_if_needed(
-            copy.deepcopy(STATS), "Current Rankings", "current",
+            copy.deepcopy(STATS if stats is None else stats), "Current Rankings", "current",
             failed_ids=[], new_titles={}, id_to_name={}, html_file_path=None,
             rss_items=None, rss_new_items=None, standalone_data=None, ai_result=None,
-            current_results={}, schedule=_schedule(push),
+            current_results={}, schedule=schedule or _schedule(push), search_items=search_items,
         )
     return returned, recorder.calls
 
@@ -257,13 +260,41 @@ class EnabledEntryPointTests(TestCase):
 
     def test_unchanged_urgent_item_is_not_re_alerted_on_the_next_run(self):
         _send(_analyzer(policy=self.policy, significance=SIGNIFICANCE))
-        second = _analyzer(policy=self.policy, significance=SIGNIFICANCE)
+        reordered = copy.deepcopy(SIGNIFICANCE)
+        reordered["assessments"][:2] = reversed(reordered["assessments"][:2])
+        second = _analyzer(policy=self.policy, significance=reordered)
         returned, calls = _send(second)
         self.assertTrue(returned)
         self.assertEqual(_urgent(calls), [])
         self.assertEqual(len(_digest(calls)), 3)
         first = second.notification_policy_result.decisions[0]
         self.assertEqual(first.dedup, "unchanged_since_last_alert")
+
+    def test_shadow_and_disabled_jev_leave_the_digest_unchanged(self):
+        reference = _send(_analyzer(drop_policy_key=True))
+        for enabled, mode in ((True, "shadow"), (True, "off"), (False, "hybrid")):
+            analyzer = _analyzer(policy=self.policy, significance=SIGNIFICANCE)
+            analyzer.ctx.config["JEV"].update(enabled=enabled, mode=mode)
+            self.assertEqual(_send(analyzer), reference)
+        self.assertFalse(Path(self.dedup).exists())
+
+    def test_already_sent_period_blocks_alerts_as_well_as_the_digest(self):
+        analyzer = _analyzer(policy=self.policy, significance=SIGNIFICANCE)
+        schedule = _schedule()
+        schedule.period_key, schedule.once_push = "morning", True
+        with patch.object(analyzer.ctx, "create_scheduler") as scheduler:
+            scheduler.return_value.already_executed.return_value = True
+            self.assertEqual(_send(analyzer, schedule=schedule), (False, []))
+        self.assertFalse(Path(self.dedup).exists())
+
+    def test_web_search_digest_survives_an_empty_policy_input(self):
+        analyzer = _analyzer(policy=self.policy)
+        search = [{"word": "search", "count": 1, "titles": [_title(MINISTER, "Wire A", 1)]}]
+        with patch("trendradar.notification.dispatcher.NotificationDispatcher.dispatch_all",
+                   return_value={"slack": True}) as dispatch:
+            sent, _ = _send(analyzer, stats=[], search_items=search)
+        self.assertTrue(sent)
+        self.assertEqual(dispatch.call_args.kwargs["search_items"], search)
 
     def test_quiet_period_sends_nothing(self):
         analyzer = _analyzer(policy=self.policy, significance=SIGNIFICANCE)
@@ -288,6 +319,7 @@ class EnabledEntryPointTests(TestCase):
 
     def test_unknown_schema_or_observation_error_gives_no_signal(self):
         for report in (dict(SIGNIFICANCE, schema_version="significance-assessment-v0"),
+                       dict(SIGNIFICANCE, schema_version="significance-assessment/2"),
                        dict(SIGNIFICANCE, error="observation_error")):
             analyzer = _analyzer(policy=self.policy, significance=report)
             _, calls = _send(analyzer)
@@ -354,7 +386,7 @@ class CombinedWithSignificanceTests(TestCase):
 
     def test_schema_version_is_supported(self):
         report = self._observe(_FakeJevClient())
-        self.assertTrue(report.to_dict()["schema_version"].startswith("significance-assessment/"))
+        self.assertEqual(report.to_dict()["schema_version"], "significance-assessment/1")
 
     def test_real_significance_report_routes_through_entry_point(self):
         report = self._observe(_FakeJevClient())

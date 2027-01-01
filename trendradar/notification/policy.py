@@ -34,6 +34,8 @@ import os
 import re
 import tempfile
 import unicodedata
+from contextlib import ExitStack
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
@@ -116,8 +118,8 @@ class ArticleCandidate:
 
     def fingerprint(self) -> str:
         """Content fingerprint; a change means the item is no longer 'unchanged'."""
-        level = self.signal.level.value if self.signal else ""
-        raw = "\x1f".join((self.title.strip(), self.content.strip(), level))
+        # A new display rank, source order or model level is not a content change.
+        raw = "\x1f".join((normalize_headline(self.title) or self.title.strip(), self.content.strip()))
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
     def dedup_key(self) -> str:
@@ -148,22 +150,18 @@ class NotificationPolicyConfig:
     digest_excludes_no_push: bool = True
     dedup_state_file: str = "output/notification_policy/dedup.json"
 
-    @property
-    def requires_corroboration(self) -> bool:
-        return self.min_corroborating_sources > 0 or self.accept_verified_source
-
 
 def _as_float(value: Any, default: float) -> float:
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
 def _as_int(value: Any, default: int) -> int:
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -174,10 +172,12 @@ def load_policy_config(raw: Optional[Mapping[str, Any]]) -> NotificationPolicyCo
     Keys may be upper or lower case. A missing or empty mapping returns the
     disabled default. Unknown keys are ignored.
     """
-    if not raw:
+    if not isinstance(raw, Mapping) or not raw:
         return NotificationPolicyConfig()
     data = {str(k).lower(): v for k, v in raw.items()}
     d = NotificationPolicyConfig()
+    if data.get("enabled") is not True:
+        return d
 
     def route(value: Any, default: Route) -> Route:
         try:
@@ -195,6 +195,8 @@ def load_policy_config(raw: Optional[Mapping[str, Any]]) -> NotificationPolicyCo
     channels = data.get("urgent_channels") or ()
     if isinstance(channels, str):
         channels = [c for c in channels.replace(";", ",").split(",")]
+    if not isinstance(channels, (tuple, list)):
+        return d
     return NotificationPolicyConfig(
         enabled=data.get("enabled") is True,
         min_relevance=_as_float(data.get("min_relevance"), d.min_relevance),
@@ -203,7 +205,7 @@ def load_policy_config(raw: Optional[Mapping[str, Any]]) -> NotificationPolicyCo
         urgent_min_score=_as_float(data.get("urgent_min_score"), d.urgent_min_score),
         max_age_minutes=_as_int(data.get("max_age_minutes"), d.max_age_minutes),
         min_corroborating_sources=max(
-            0, _as_int(data.get("min_corroborating_sources"), d.min_corroborating_sources)
+            2, _as_int(data.get("min_corroborating_sources"), d.min_corroborating_sources)
         ),
         accept_verified_source=bool(data.get("accept_verified_source", d.accept_verified_source)),
         require_human_approval=bool(data.get("require_human_approval", d.require_human_approval)),
@@ -365,6 +367,14 @@ class NotificationPolicy:
     def __init__(self, config: Optional[NotificationPolicyConfig] = None) -> None:
         self.config = config or NotificationPolicyConfig()
 
+    @classmethod
+    def for_config(cls, config: Mapping[str, Any]) -> NotificationPolicy:
+        """Shadow decisions may be inspected but must never alter a delivery."""
+        jev = config.get("JEV") or {}
+        if jev.get("enabled") is not True or jev.get("mode") != "hybrid":
+            return cls()
+        return cls(load_policy_config(config.get("NOTIFICATION_POLICY")))
+
     @property
     def enabled(self) -> bool:
         return self.config.enabled
@@ -450,11 +460,9 @@ class NotificationPolicy:
                     decision.dedup = "changed_since_last_alert"
 
             corroborated = (
-                cfg.min_corroborating_sources > 0
-                and sig.corroborating_sources >= cfg.min_corroborating_sources
-            ) or (cfg.accept_verified_source and sig.verified_source)
-            if not cfg.requires_corroboration:
-                corroborated = True
+                sig.corroborating_sources >= max(2, cfg.min_corroborating_sources)
+                or (cfg.accept_verified_source and sig.verified_source)
+            )
             if not corroborated:
                 decision.route = Route.REVIEW
                 decision.reasons.append("needs_corroboration")
@@ -614,16 +622,43 @@ def article_key(source_type: str, source_name: str, title: str) -> str:
     return "\x1f".join((source_type, source_name or "", title or ""))
 
 
+def translated_title_index(original: tuple, translated: tuple) -> Dict[int, str]:
+    """Keep original identities for translated copies without adding fields to reports.
+
+    The dispatcher translates in place on a deep copy, preserving order. This
+    index lives only for the current pipeline and points at those exact copies.
+    """
+    def titles(groups):
+        rss, new_rss, standalone = groups
+        for section in (rss, new_rss):
+            for group in section or ():
+                yield from group.get("titles") or ()
+        for section in ("platforms", "rss_feeds"):
+            for group in (standalone or {}).get(section) or ():
+                yield from group.get("items") or ()
+
+    return {
+        id(after): before["title"]
+        for before, after in zip(titles(original), titles(translated), strict=True)
+        if before.get("title") and before["title"] != after.get("title")
+    }
+
+
+def _original_title(item: Mapping, original_titles: Optional[Mapping[int, str]]) -> str:
+    return (original_titles or {}).get(id(item), item.get("title") or "")
+
+
 def index_report_titles(
     stats: Optional[Sequence[Mapping[str, Any]]],
     rss_items: Optional[Sequence[Mapping[str, Any]]] = None,
+    original_titles: Optional[Mapping[int, str]] = None,
 ) -> Dict[str, Tuple[str, Mapping[str, Any]]]:
     """Map article keys to (source_type, title_data) for every title in the report."""
     index: Dict[str, Tuple[str, Mapping[str, Any]]] = {}
     for source_type, groups in (("hotlist", stats), ("rss", rss_items)):
         for group in groups or ():
             for item in group.get("titles") or ():
-                title = item.get("title")
+                title = _original_title(item, original_titles)
                 if isinstance(title, str) and title.strip():
                     key = article_key(source_type, str(item.get("source_name") or ""), title)
                     index.setdefault(key, (source_type, item))
@@ -644,7 +679,7 @@ def _parse_clock(value: str, now: datetime) -> Optional[datetime]:
     return None
 
 
-SIGNIFICANCE_SCHEMA_PREFIX = "significance-assessment/"
+SIGNIFICANCE_SCHEMA = "significance-assessment/1"
 
 
 def normalize_headline(title: str) -> str:
@@ -709,7 +744,7 @@ def candidates_from_significance_report(
         if not isinstance(data, Mapping):
             data = {}
     usable = (
-        str(data.get("schema_version") or "").startswith(SIGNIFICANCE_SCHEMA_PREFIX)
+        data.get("schema_version") == SIGNIFICANCE_SCHEMA
         and not data.get("error")
     )
     version = str(data.get("policy_version") or "")
@@ -717,14 +752,14 @@ def candidates_from_significance_report(
     out: List[ArticleCandidate] = []
     seen = set()
     for record in (data.get("assessments") or ()) if usable else ():
-        if not isinstance(record, Mapping):
+        if not isinstance(record, Mapping) or record.get("schema_version", SIGNIFICANCE_SCHEMA) != SIGNIFICANCE_SCHEMA:
             continue
         key = article_key(
             str(record.get("source_type") or ""),
             str(record.get("source_name") or ""),
             str(record.get("title") or ""),
         )
-        if key in seen:
+        if key in seen or (title_index is not None and key not in index):
             continue
         seen.add(key)
         entry = index.get(key)
@@ -733,7 +768,6 @@ def candidates_from_significance_report(
                 article_key=key,
                 title=str(record.get("title") or ""),
                 source_id=str(record.get("source_name") or ""),
-                content=str(record.get("source_name") or ""),
                 signal=signal_from_record(record, now, entry[1] if entry else None, version),
             )
         )
@@ -748,6 +782,7 @@ def prune_report_groups(
     groups: Optional[List[Dict[str, Any]]],
     source_type: str,
     excluded_keys: Iterable[str],
+    original_titles: Optional[Mapping[int, str]] = None,
 ) -> Optional[List[Dict[str, Any]]]:
     """
     Return a copy of stats-shaped groups without excluded titles.
@@ -764,7 +799,7 @@ def prune_report_groups(
     for group in groups:
         titles = [
             t for t in group.get("titles") or ()
-            if article_key(source_type, str(t.get("source_name") or ""), str(t.get("title") or ""))
+            if article_key(source_type, str(t.get("source_name") or ""), _original_title(t, original_titles))
             not in excluded
         ]
         if not titles:
@@ -807,6 +842,7 @@ def prune_new_titles(
 def prune_standalone(
     standalone_data: Optional[Dict[str, Any]],
     excluded_keys: Iterable[str],
+    original_titles: Optional[Mapping[int, str]] = None,
 ) -> Optional[Dict[str, Any]]:
     """Copy of the standalone display data without excluded items (platforms and RSS feeds)."""
     excluded = set(excluded_keys)
@@ -819,7 +855,7 @@ def prune_standalone(
             name = str(group.get("name") or group.get("id") or "")
             items = [
                 it for it in group.get("items") or ()
-                if article_key(source_type, name, str(it.get("title") or "")) not in excluded
+                if article_key(source_type, name, _original_title(it, original_titles)) not in excluded
             ]
             if items:
                 groups.append(dict(group, items=items))
@@ -827,6 +863,46 @@ def prune_standalone(
     if not out.get("platforms") and not out.get("rss_feeds"):
         return None
     return out
+
+
+def dispatch_filtered_digest(ctx: Any, dispatcher: Any, digest: dict) -> Dict[str, bool]:
+    """Never send the full archive by email when the digest excludes stories."""
+    if not digest.get("html_file_path") or "email" not in configured_channel_names(ctx.config):
+        return dispatcher.dispatch_all(**digest)
+
+    regions = ctx.config.get("DISPLAY", {}).get("REGIONS", {})
+    data = digest["report_data"]
+    if dispatcher.translator:
+        # Translate the pruned hotlist once and share it with every channel.
+        data, _, _, _ = dispatcher.translate_content(
+            data, display_regions=regions, skip_rss=True, skip_standalone=True,
+        )
+        digest = dict(digest, report_data=data)
+        dispatcher = copy(dispatcher)
+        dispatcher.translator = None
+    with ExitStack() as stack:
+        try:
+            email_data, rss, rss_new, _, standalone = dispatcher._apply_display_regions(
+                data, regions, digest["rss_items"], digest["rss_new_items"], None, digest["standalone_data"],
+            )
+            search, search_new = dispatcher._filter_search_for_regions(
+                regions, digest["search_items"], digest["search_new_items"],
+            )
+            html = ctx.render_html(
+                email_data, data["hotlist_total"], mode=digest["mode"], update_info=digest["update_info"],
+                rss_items=rss, rss_new_items=rss_new, search_items=search, search_new_items=search_new,
+                standalone_data=standalone,
+            )
+            report = stack.enter_context(tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", suffix=".html", delete_on_close=False,
+            ))
+            report.write(html)
+            report.close()
+            path = report.name
+        except Exception as exc:
+            print(f"[NotificationPolicy] Filtered email rendering failed ({type(exc).__name__})")
+            path = None
+        return dispatcher.dispatch_all(**dict(digest, html_file_path=path))
 
 
 URGENT_REPORT_TYPE = "Urgent Alert"

@@ -27,6 +27,7 @@ from tests.test_notification_policy_entrypoint import (
     _schedule,
     _title,
 )
+from trendradar.ai.translator import AITranslator, BatchTranslationResult, TranslationResult
 from trendradar.notification.dispatcher import NotificationDispatcher
 from trendradar.notification.policy import prune_new_titles, prune_standalone, article_key
 from trendradar.storage.base import NewsData, NewsItem
@@ -94,7 +95,7 @@ def _significance():
     ])
 
 
-def _send(analyzer, mode, inputs):
+def _send(analyzer, mode, inputs, *, html_file_path=None, ai_result=None):
     stats, new_titles, rss_items, rss_new_items, standalone = copy.deepcopy(inputs)
     analyzer.report_mode = mode
     analyzer.ctx.config["DISPLAY"] = dict(analyzer.ctx.config.get("DISPLAY", {}))
@@ -118,10 +119,18 @@ def _send(analyzer, mode, inputs):
     ), patch.object(NotificationDispatcher, "dispatch_all", spy), patch(
         "trendradar.__main__.NewsAnalyzer._get_mode_strategy", return_value={"mode_name": mode}
     ):
+        if analyzer.ctx.config["AI_TRANSLATION"]["ENABLED"]:
+            analyzer.filter_method = "keyword"
+            analyzer.ctx.config["STORAGE"]["FORMATS"]["HTML"] = False
+            with patch.object(analyzer, "_observe_significance", return_value=analyzer.significance_report):
+                _, _, _, rss_items, standalone, rss_new_items, _, _ = analyzer._run_analysis_pipeline(
+                    {}, mode, {}, new_titles, [], [], ID_TO_NAME,
+                    rss_items=rss_items, rss_new_items=rss_new_items, standalone_data=standalone,
+                )
         analyzer._send_notification_if_needed(
             stats, "Report", mode, failed_ids=[], new_titles=new_titles, id_to_name=ID_TO_NAME,
-            html_file_path=None, rss_items=rss_items, rss_new_items=rss_new_items,
-            standalone_data=standalone, ai_result=None, current_results={}, schedule=_schedule(True),
+            html_file_path=html_file_path, rss_items=rss_items, rss_new_items=rss_new_items,
+            standalone_data=standalone, ai_result=ai_result, current_results={}, schedule=_schedule(True),
         )
     return recorder.calls, seen, (stats, new_titles, rss_items, rss_new_items, standalone)
 
@@ -180,6 +189,61 @@ class AllSectionsTests(TestCase):
                 # The caller's objects (used for HTML and storage) are not pruned.
                 self.assertEqual(passed, inputs)
 
+    def test_translated_rss_and_standalone_use_original_identity(self):
+        analyzer = _analyzer(policy=self.policy, significance=_significance())
+        analyzer.ctx.config["AI_TRANSLATION"].update(
+            ENABLED=True, SCOPE={"RSS": True, "HOTLIST": False, "STANDALONE": True}
+        )
+
+        def translate(texts):
+            return BatchTranslationResult(
+                results=[TranslationResult("Translated " + text, text, True) for text in texts],
+                success_count=len(texts), total_count=len(texts),
+            )
+
+        with patch.object(AITranslator, "translate_batch", side_effect=translate):
+            _, seen, passed = _send(analyzer, "current", _inputs())
+        self.assertIn("Translated " + MUTED_RSS, _all_text(passed))
+        self.assertIn("Translated " + GOSSIP, _all_text(passed))
+        self.assertIn("Translated " + KEPT_RSS, _all_text(seen))
+        self.assertNotIn(MUTED_RSS, _all_text(seen))
+        self.assertNotIn(GOSSIP, _all_text(seen))
+
+    def test_email_uses_filtered_copy_and_omits_analysis_based_on_muted_stories(self):
+        analyzer = _analyzer(policy=self.policy, significance=_significance())
+        analyzer.ctx.config.update(EMAIL_FROM="a@example.invalid", EMAIL_PASSWORD="fake", EMAIL_TO="b@example.invalid")
+        archive = Path(self._tmp.name) / "archive.html"
+        archive.write_text(GOSSIP, encoding="utf-8")
+        sent = []
+
+        def capture(report_type, path):
+            sent.append(Path(path).read_text(encoding="utf-8"))
+            return True
+
+        with patch.object(NotificationDispatcher, "_send_email", side_effect=capture):
+            _, seen, _ = _send(analyzer, "daily", _inputs(), html_file_path=str(archive), ai_result=GOSSIP)
+        self.assertEqual(len(sent), 1)
+        self.assertIn(KEPT_RSS, sent[0])
+        self.assertIn(DAM, sent[0])
+        self.assertNotIn(GOSSIP, sent[0])
+        self.assertNotIn(MUTED_RSS, sent[0])
+        self.assertIsNone(seen[0]["ai_analysis"])
+        self.assertFalse(Path(seen[0]["html_file_path"]).exists())
+        self.assertEqual(archive.read_text(encoding="utf-8"), GOSSIP)
+
+    def test_failed_filtered_email_never_falls_back_to_the_full_archive(self):
+        analyzer = _analyzer(policy=self.policy, significance=_significance())
+        analyzer.ctx.config.update(EMAIL_FROM="a@example.invalid", EMAIL_PASSWORD="fake", EMAIL_TO="b@example.invalid")
+        archive = Path(self._tmp.name) / "archive.html"
+        archive.write_text(GOSSIP, encoding="utf-8")
+        with patch.object(analyzer.ctx, "render_html", side_effect=OSError), patch.object(
+            NotificationDispatcher, "_send_email", return_value=False,
+        ) as send_email:
+            calls, _, _ = _send(analyzer, "daily", _inputs(), html_file_path=str(archive))
+        send_email.assert_called_once_with("Report", None)
+        self.assertTrue(any(KEPT_RSS in call["body"] for call in calls))
+        self.assertFalse(any(GOSSIP in call["body"] for call in calls))
+
     def test_html_report_and_storage_keep_the_muted_story(self):
         inputs = _inputs()
         analyzer = _analyzer(policy=self.policy, significance=_significance())
@@ -202,7 +266,7 @@ class AllSectionsTests(TestCase):
         stats, new_titles, rss_items, rss_new_items, standalone = passed
         report = analyzer.ctx.prepare_report(stats, [], new_titles, ID_TO_NAME, "daily")
         with patch("trendradar.notification.senders.requests.post", side_effect=_blocked):
-            html = analyzer.ctx.render_html(report, 4, "daily", None, rss_items, rss_new_items, None, standalone)
+            html = analyzer.ctx.render_html(report, 4, "daily", None, rss_items, rss_new_items, standalone_data=standalone)
         self.assertIn(GOSSIP, html)
         self.assertIn(MUTED_RSS, html)
 
