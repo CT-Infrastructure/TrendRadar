@@ -384,7 +384,7 @@ export function SourcePanel({
               <span className="@min-[42rem]/source:hidden">{t(...meta.tab)}</span>
               <span className="hidden font-mono @min-[42rem]/source:inline">{meta.shortLabel}</span>
               {modified && (
-                <span className="rounded bg-[var(--brand-primary)] px-1 py-0.5 font-sans text-[10px] font-semibold leading-none text-white">
+                <span className="rounded bg-[var(--brand-solid)] px-1 py-0.5 font-sans text-[10px] font-semibold leading-none text-white">
                   {t('已改', 'Edited')}
                 </span>
               )}
@@ -408,7 +408,7 @@ export function SourcePanel({
               <FileText className="h-3.5 w-3.5 shrink-0 opacity-75" />
               <span>{activeIsExtra ? t(...activeMeta.tab) : t('AI 文本', 'AI Files')}</span>
               {extraModifiedCount > 0 && (
-                <span className="rounded bg-[var(--brand-primary)] px-1 py-0.5 font-sans text-[10px] font-semibold leading-none text-white">
+                <span className="rounded bg-[var(--brand-solid)] px-1 py-0.5 font-sans text-[10px] font-semibold leading-none text-white">
                   {t('已改 {v0}', '{v0} edited', { v0: extraModifiedCount })}
                 </span>
               )}

@@ -99,6 +99,8 @@ export const ZH_TW_DICT: Record<string, string> = {
   "A headline must match every required term to qualify for the group.": "標題須同時滿足組內所有必含詞才能進入該組。",
   "A headline satisfies the ordinary-term condition by matching any plain term or regular expression in the group.": "標題命中組內任一普通詞或正規表示式，就能滿足該組的普通詞條件。",
   "A PROJECT BY": "專案來自",
+  "Built by CompleteTech LLC": "由 CompleteTech LLC 建置",
+  "Built by CompleteTech LLC, based on TrendRadar by sansan0": "由 CompleteTech LLC 建置，基於 sansan0 的 TrendRadar",
   "A topic result limit must be a positive integer. This setting is skipped.": "搜尋主題的條數上限只接受正整數，這條設定會被跳過。",
   "A topic without an explicit name takes its display title from the first query.": "主題沒有顯式名稱時，展示標題取自第一條查詢。",
   "A topic-level domain block excludes the site from this topic.": "本主題遮蔽的域名只會從這個主題中排除相應網站。",

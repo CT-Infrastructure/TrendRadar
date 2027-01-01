@@ -97,9 +97,9 @@ export function WordGroupTypeModal({
         { text: toTemplateLang(lang) === 'en' ? 'South Korea' : '韩国' },
       ],
       cardCls:
-        'border-amber-500/35 bg-amber-500/[0.05] hover:border-amber-500/70 hover:bg-amber-500/[0.09]',
-      badgeCls: 'bg-amber-600 text-white dark:bg-amber-500 dark:text-slate-950',
-      checkCls: 'text-amber-600 dark:text-amber-400',
+        'border-[var(--brand-gold)]/60 bg-[var(--brand-gold)]/[0.05] hover:border-[var(--brand-gold)] hover:bg-[var(--brand-gold)]/[0.09]',
+      badgeCls: 'bg-[var(--brand-gold)] text-slate-900',
+      checkCls: 'text-[var(--stage-deliver-text)]',
       recommended: true,
     },
     {
@@ -120,9 +120,9 @@ export function WordGroupTypeModal({
         },
       ],
       cardCls:
-        'border-teal-500/35 bg-teal-500/[0.05] hover:border-teal-500/70 hover:bg-teal-500/[0.09]',
-      badgeCls: 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950',
-      checkCls: 'text-teal-600 dark:text-teal-400',
+        'border-[var(--brand-sky)]/40 bg-[var(--brand-sky)]/[0.05] hover:border-[var(--brand-sky)]/75 hover:bg-[var(--brand-sky)]/[0.09]',
+      badgeCls: 'bg-[var(--brand-sky)] text-slate-900',
+      checkCls: 'text-[var(--stage-collect-text)]',
     },
     {
       type: 'multi-alias',
@@ -149,9 +149,9 @@ export function WordGroupTypeModal({
         },
       ],
       cardCls:
-        'border-violet-500/35 bg-violet-500/[0.05] hover:border-violet-500/70 hover:bg-violet-500/[0.09]',
-      badgeCls: 'bg-violet-600 text-white dark:bg-violet-500 dark:text-white',
-      checkCls: 'text-violet-600 dark:text-violet-400',
+        'border-[var(--stage-analyze-bar)]/35 bg-[var(--stage-analyze-bar)]/[0.05] hover:border-[var(--stage-analyze-bar)]/70 hover:bg-[var(--stage-analyze-bar)]/[0.09]',
+      badgeCls: 'bg-[var(--brand-solid)] text-white',
+      checkCls: 'text-[var(--stage-analyze-text)]',
     },
     {
       type: 'plain',
@@ -296,7 +296,7 @@ export function WordGroupTypeModal({
                         key={i}
                         className={cn(
                           'truncate',
-                          line.accent === 'group' && 'font-semibold text-amber-700 dark:text-amber-300',
+                          line.accent === 'group' && 'font-semibold text-[var(--stage-deliver-text)]',
                         )}
                       >
                         {line.text}
@@ -509,7 +509,7 @@ export function AiRegexHelperModal({
         {/* Step 1: Topic Input */}
         <div className="space-y-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)]/45 p-3.5">
           <div className="flex items-center gap-2">
-            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--brand-primary)] text-[11px] font-bold text-white">
+            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--brand-solid)] text-[11px] font-bold text-white">
               1
             </span>
             <span className="text-sm font-semibold text-[var(--text-primary)]">
@@ -548,7 +548,7 @@ export function AiRegexHelperModal({
         <div className="space-y-2.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)]/45 p-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--brand-primary)] text-[11px] font-bold text-white">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--brand-solid)] text-[11px] font-bold text-white">
                 2
               </span>
               <span className="text-sm font-semibold text-[var(--text-primary)]">
@@ -597,7 +597,7 @@ export function AiRegexHelperModal({
         <div className="space-y-2.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)]/45 p-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--brand-primary)] text-[11px] font-bold text-white">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--brand-solid)] text-[11px] font-bold text-white">
                 3
               </span>
               <span className="text-sm font-semibold text-[var(--text-primary)]">
@@ -644,10 +644,10 @@ export function AiRegexHelperModal({
                     key={idx}
                     className="flex flex-wrap items-center gap-1.5 rounded-md bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-xs"
                   >
-                    {item.kind === 'required' && <Badge tone="success">+必须</Badge>}
+                    {item.kind === 'required' && <Badge tone="brand">+必须</Badge>}
                     {item.kind === 'exclude' && <Badge tone="warning">!排除</Badge>}
                     {item.isRegex && (
-                      <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-300">
+                      <span className="rounded bg-[var(--brand-primary)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--brand-primary)]">
                         regex
                       </span>
                     )}

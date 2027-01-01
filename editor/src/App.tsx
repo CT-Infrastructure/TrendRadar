@@ -217,7 +217,7 @@ function ProSplitWorkspace() {
   }, [draggingSplit, setProSplitRatio])
 
   return (
-    <div className="relative flex h-[calc(100dvh-3.5rem)] min-h-0 flex-1 flex-col overflow-hidden lg:h-full">
+    <div className="relative flex h-[calc(100dvh-6rem)] min-h-0 flex-1 flex-col overflow-hidden lg:h-full">
       {/* Mobile / Tablet Code vs Visual Switcher (< lg) */}
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 lg:hidden">
         <div className="inline-flex w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)] p-0.5">
@@ -416,7 +416,7 @@ function StudioWorkspace() {
 
               {/* Mobile Sidebar Drawer */}
               {mobileNavOpen && (
-                <div className="fixed inset-0 top-14 z-[1200] flex lg:hidden">
+                <div className="fixed inset-0 top-24 z-[1200] flex lg:hidden">
                   <div
                     className="absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]"
                     onClick={() => setMobileNavOpen(false)}

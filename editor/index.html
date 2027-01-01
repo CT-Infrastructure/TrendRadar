@@ -8,17 +8,18 @@
     <title>TrendRadar 可视化配置编辑器 | 在线生成 config.yaml、关键词规则与推送时间线</title>
     <meta
       name="description"
-      content="TrendRadar 官方可视化配置编辑器（Visual Config Studio）：免安装在线编辑与实时校验 config.yaml、frequency_words.txt 关键词规则、search_queries.txt 联网搜索、timeline.yaml 7×24h 推送时间线与 AI 提示词。100% 浏览器本地运行，零数据上传。"
+      content="TrendRadar 可视化配置编辑器（Visual Config Studio）：免安装在线编辑与实时校验 config.yaml、frequency_words.txt 关键词规则、search_queries.txt 联网搜索、timeline.yaml 7×24h 推送时间线与 AI 提示词。100% 浏览器本地运行，零数据上传。"
     />
     <meta
       name="keywords"
       content="TrendRadar, TrendRadar 配置编辑器, TrendRadar Visual Config Studio, config.yaml 在线生成, frequency_words.txt, search_queries.txt, timeline.yaml, 热点新闻聚合, RSS 订阅配置, AI 智能筛选, MCP Server"
     />
-    <meta name="author" content="sansan0 / TrendRadar" />
+    <meta name="author" content="CompleteTech LLC; based on TrendRadar by sansan0" />
     <meta name="application-name" content="TrendRadar Config Studio" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
-    <meta name="theme-color" content="#307da7" />
+    <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0F172A" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
 
     <!-- Canonical & Multilingual Alternates -->
@@ -27,7 +28,8 @@
     <link rel="alternate" hreflang="en" href="https://sansan0.github.io/TrendRadar/en/" />
     <link rel="alternate" hreflang="x-default" href="https://sansan0.github.io/TrendRadar/" />
 
-    <!-- App Icons (Unified with TrendRadar Desktop / Official Site) -->
+    <!-- App Icons (CompleteTech) -->
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64x64.png" />
     <link rel="shortcut icon" href="./favicon.ico" />
@@ -76,7 +78,7 @@
             "inLanguage": "zh-CN",
             "isAccessibleForFree": true,
             "license": "https://opensource.org/licenses/GPL-3.0",
-            "description": "TrendRadar 官方纯前端可视化配置工作台，支持引导模式与源码分栏专业模式，双向编辑并校验 config.yaml、frequency_words.txt、search_queries.txt、timeline.yaml 与 AI 提示词文件。",
+            "description": "TrendRadar 纯前端可视化配置工作台，支持引导模式与源码分栏专业模式，双向编辑并校验 config.yaml、frequency_words.txt、search_queries.txt、timeline.yaml 与 AI 提示词文件。",
             "author": {
               "@type": "Person",
               "@id": "https://sandev.cc/#person",
@@ -150,25 +152,29 @@
         max-width: 52rem;
         margin: 8vh auto;
         padding: 1.5rem;
-        font-family: system-ui, -apple-system, sans-serif;
+        font-family: "Poppins", system-ui, -apple-system, sans-serif;
         line-height: 1.7;
-        color: #4b5563;
+        color: #475569;
         opacity: 0;
         animation: trSeoFallbackReveal 0.2s ease 0.45s forwards;
       }
       .dark .tr-seo-shell {
-        color: #9ca3af;
+        color: #94A3B8;
       }
       .tr-seo-shell h1 {
         font-size: 1.5rem;
         margin: 0 0 0.75rem;
-        color: #1d2433;
+        font-weight: 600;
+        color: #0F172A;
       }
       .dark .tr-seo-shell h1 {
-        color: #e6edf3;
+        color: #F1F5F9;
       }
       .tr-seo-shell a {
-        color: #307da7;
+        color: #005ADD;
+      }
+      .dark .tr-seo-shell a {
+        color: #00A7FD;
       }
     </style>
 
@@ -194,10 +200,10 @@
       <main class="tr-seo-shell">
         <h1>TrendRadar 可视化配置编辑器 · Visual Config Studio</h1>
         <p>
-          开源 AI 舆情监控与热点聚合工具 <strong>TrendRadar</strong> 的官方在线可视化配置工作台。纯浏览器本地运行，零数据上传，支持中英双语切换、引导式分步上手与专业源码双向联动。
+          开源 AI 舆情监控与热点聚合工具 <strong>TrendRadar</strong> 的在线可视化配置工作台。纯浏览器本地运行，零数据上传，支持中英双语切换、引导式分步上手与专业源码双向联动。
         </p>
         <p lang="en">
-          Official client-side visual configuration studio for <strong>TrendRadar</strong> — configure hotlist platforms, RSS feeds, scheduled web search, keyword DSL rules, AI semantic filtering, multi-channel notifications, and 7x24h push timelines directly in your browser with zero server uploads.
+          Client-side visual configuration studio for <strong>TrendRadar</strong> — configure hotlist platforms, RSS feeds, scheduled web search, keyword DSL rules, AI semantic filtering, multi-channel notifications, and 7x24h push timelines directly in your browser with zero server uploads.
         </p>
         <h2>核心配置能力 / Supported Configuration Files</h2>
         <ul>
@@ -213,6 +219,9 @@
           <a href="https://trendradar.sandev.cc/zh/docs/quick-start/">快速开始文档</a> ·
           <a href="https://github.com/sansan0/TrendRadar">GitHub (sansan0/TrendRadar)</a> ·
           <a href="https://sandev.cc/">作者博客 (sandev.cc)</a>
+        </p>
+        <p>
+          由 <a href="https://www.complete.tech">CompleteTech LLC</a> 构建，基于 sansan0 的 TrendRadar · <span lang="en">Built by CompleteTech LLC, based on TrendRadar by sansan0</span>
         </p>
       </main>
     </div>

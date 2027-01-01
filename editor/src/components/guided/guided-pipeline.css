@@ -136,7 +136,7 @@
 
 .guided-stage-icon {
   background: var(--stage-solid);
-  color: #ffffff;
+  color: var(--stage-on-solid);
 }
 
 .guided-stage-step-pill {
@@ -148,7 +148,7 @@
 .guided-stage-card[data-active="true"] .guided-stage-step-pill {
   background: var(--stage-solid);
   border-color: var(--stage-solid);
-  color: #ffffff;
+  color: var(--stage-on-solid);
 }
 
 .guided-stage-chip-active {
@@ -175,7 +175,7 @@
 .guided-compact-pill[data-active="true"] {
   border-color: var(--stage-solid);
   background: var(--stage-solid);
-  color: #ffffff;
+  color: var(--stage-on-solid);
   box-shadow: 0 4px 12px -4px var(--stage-ring);
 }
 
@@ -185,8 +185,8 @@
 }
 
 .guided-compact-pill[data-active="true"] .guided-compact-step {
-  background: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--stage-on-solid) 16%, transparent);
+  color: var(--stage-on-solid);
 }
 
 @media (hover: hover) {

@@ -595,7 +595,7 @@ export function ExportCenterDialog() {
               </div>
               <pre
                 data-dotenv-preview="true"
-                className="max-h-56 overflow-auto rounded-xl border border-[var(--border-default)] bg-[#0d1320] p-3.5 font-mono text-[11.5px] leading-relaxed text-slate-200"
+                className="max-h-56 overflow-auto rounded-xl border border-[var(--border-default)] bg-[#0F172A] p-3.5 font-mono text-[11.5px] leading-relaxed text-slate-200"
               >
                 {dotEnvContent}
               </pre>
@@ -751,7 +751,7 @@ export function ExportCenterDialog() {
                     {t('必须重建容器才会重载环境变量（docker compose restart 不会生效）：', 'Recreate containers to reload env vars (docker compose restart will NOT reload .env):')}
                   </li>
                 </ul>
-                <pre className="overflow-auto rounded-lg bg-[#0d1320] p-3 font-mono text-[11.5px] text-slate-200">
+                <pre className="overflow-auto rounded-lg bg-[#0F172A] p-3 font-mono text-[11.5px] text-slate-200">
 {`# 改动 docker/.env 后重建容器：
 cd docker && docker compose up -d --force-recreate
 
@@ -770,7 +770,7 @@ docker compose exec trendradar python -m trendradar --test-notification`}
                     'Overwrite config/ and run directly (local Python does not auto-load .env; keep keys in local config/config.yaml without committing):',
                   )}
                 </p>
-                <pre className="overflow-auto rounded-lg bg-[#0d1320] p-3 font-mono text-[11.5px] text-slate-200">
+                <pre className="overflow-auto rounded-lg bg-[#0F172A] p-3 font-mono text-[11.5px] text-slate-200">
 {`uv run python -m trendradar --doctor
 uv run python -m trendradar --test-notification
 uv run python -m trendradar`}

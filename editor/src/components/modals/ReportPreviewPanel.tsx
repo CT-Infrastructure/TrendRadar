@@ -17,6 +17,23 @@ import { buildTrendRadarPreview } from '@/lib/preview-engine'
 import type { PreviewRegionId } from '@/lib/preview-html-renderer'
 import { cn } from '@/lib/utils'
 import { useEditor } from '@/store/editor-store'
+import poppinsRegular from '../../../../trendradar/report/assets/Poppins-Regular-latin.woff2?inline'
+import poppinsMedium from '../../../../trendradar/report/assets/Poppins-Medium-latin.woff2?inline'
+import poppinsSemiBold from '../../../../trendradar/report/assets/Poppins-SemiBold-latin.woff2?inline'
+
+// 预览 iframe 处于独立源，无法读取编辑器字体；内嵌与网页报告相同的 Poppins 子集，保证字重一致
+const PREVIEW_FONT_STYLE = `<style>${[
+  [400, poppinsRegular],
+  [500, poppinsMedium],
+  [600, poppinsSemiBold],
+]
+  .map(
+    ([weight, url]) =>
+      `@font-face { font-family: 'Poppins'; font-style: normal; font-weight: ${weight}; font-display: swap; src: url(${url}) format('woff2'); }`,
+  )
+  .join('\n')}</style>`
+
+const withPreviewFonts = (html: string) => html.replace('</head>', `${PREVIEW_FONT_STYLE}\n</head>`)
 
 const REGION_LABEL_MAP: Record<PreviewRegionId, { zh: string; en: string }> = {
   hotlist: { zh: '热榜筛选', en: 'Hotlist' },
@@ -111,11 +128,12 @@ export function ReportPreviewPanel() {
 
   const preview = useMemo(() => {
     if (previewMode === 'closed') return null
-    return buildTrendRadarPreview(deferredFiles, {
+    const built = buildTrendRadarPreview(deferredFiles, {
       lang,
       wideMode: effectiveWideMode,
       darkMode: reportDarkMode,
     })
+    return { ...built, html: withPreviewFonts(built.html) }
   }, [previewMode, deferredFiles, lang, effectiveWideMode, reportDarkMode])
 
   if (previewMode === 'closed' || !preview) return null
@@ -130,11 +148,13 @@ export function ReportPreviewPanel() {
     try {
       if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current)
       const tabHtml = isDocked
-        ? buildTrendRadarPreview(deferredFiles, {
-            lang,
-            wideMode,
-            darkMode: reportDarkMode,
-          }).html
+        ? withPreviewFonts(
+            buildTrendRadarPreview(deferredFiles, {
+              lang,
+              wideMode,
+              darkMode: reportDarkMode,
+            }).html,
+          )
         : preview.html
       const blob = new Blob([tabHtml], { type: 'text/html;charset=utf-8' })
       const url = URL.createObjectURL(blob)
@@ -352,7 +372,7 @@ export function ReportPreviewPanel() {
     <div
       className={cn(
         'relative min-h-0 flex-1 overflow-hidden',
-        reportDarkMode ? 'bg-[#0f172a]' : 'bg-[#fafafa]',
+        reportDarkMode ? 'bg-[#0f172a]' : 'bg-[#F8FAFC]',
       )}
     >
       {resizing && <div className="absolute inset-0 z-20 cursor-col-resize" />}
@@ -371,7 +391,7 @@ export function ReportPreviewPanel() {
       <aside
         aria-label={t('实时 HTML 报告侧边预览', 'Live HTML report preview panel')}
         style={{ width: `${dockedWidth}px` }}
-        className="fixed right-0 top-14 z-[1050] flex h-[calc(100dvh-3.5rem)] max-w-[92vw] flex-row bg-[var(--bg-elevated)] shadow-2xl xl:relative xl:top-0 xl:z-auto xl:h-full xl:max-w-[72vw] xl:shrink-0 xl:shadow-none"
+        className="fixed right-0 top-24 z-[1050] flex h-[calc(100dvh-6rem)] lg:top-14 lg:h-[calc(100dvh-3.5rem)] max-w-[92vw] flex-row bg-[var(--bg-elevated)] shadow-2xl xl:relative xl:top-0 xl:z-auto xl:h-full xl:max-w-[72vw] xl:shrink-0 xl:shadow-none"
       >
         {/* Dedicated Split Resize Rail — physically separated from left pane scrollbar */}
         <div

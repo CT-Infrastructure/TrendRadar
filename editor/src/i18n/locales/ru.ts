@@ -99,6 +99,8 @@ export const RU_DICT: Record<string, string> = {
   "A headline must match every required term to qualify for the group.": "Чтобы попасть в группу, заголовок должен содержать все обязательные слова.",
   "A headline satisfies the ordinary-term condition by matching any plain term or regular expression in the group.": "Заголовок удовлетворяет условию обычного слова при совпадении с любым простым словом или регулярным выражением в группе.",
   "A PROJECT BY": "ПРОЕКТ ОТ",
+  "Built by CompleteTech LLC": "Создано CompleteTech LLC",
+  "Built by CompleteTech LLC, based on TrendRadar by sansan0": "Создано CompleteTech LLC на основе TrendRadar от sansan0",
   "A topic result limit must be a positive integer. This setting is skipped.": "Лимит результатов темы должен быть положительным целым числом. Эта настройка будет пропущена.",
   "A topic without an explicit name takes its display title from the first query.": "Тема без явного названия берёт отображаемый заголовок из первого запроса.",
   "A topic-level domain block excludes the site from this topic.": "Блокировка домена на уровне темы исключает сайт только из этой темы.",

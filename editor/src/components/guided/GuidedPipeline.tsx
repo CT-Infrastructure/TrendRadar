@@ -190,7 +190,7 @@ export function GuidedPipeline({
                 <Icon className="h-3 w-3 shrink-0 opacity-75" />
                 <span>{file}</span>
                 {edited && (
-                  <span className="rounded bg-[var(--stage-solid)] px-1 py-0.5 font-sans text-[10px] font-semibold leading-none text-white">
+                  <span className="rounded bg-[var(--stage-solid)] px-1 py-0.5 font-sans text-[10px] font-semibold leading-none text-[var(--stage-on-solid)]">
                     {t('已改', 'Edited')}
                   </span>
                 )}
@@ -339,14 +339,14 @@ export function GuidedPipeline({
                   'tr-focus-ring inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11px] transition-all cursor-pointer',
                   related
                     ? 'border-[var(--stage-border)] bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-xs)]'
-                    : 'border-transparent bg-transparent text-[var(--text-muted)] opacity-65 hover:opacity-100 hover:bg-[var(--bg-surface)]',
+                    : 'border-transparent bg-transparent text-[var(--text-muted)] opacity-95 hover:opacity-100 hover:bg-[var(--bg-surface)]',
                 )}
               >
                 <Icon size={11} className={cn('shrink-0', related ? 'text-[var(--stage-text)]' : 'opacity-70')} />
                 <span>{file}</span>
                 {modified && (
                   <span
-                    className="rounded bg-[var(--stage-solid)] px-1 py-0.5 font-sans text-[10px] font-semibold leading-none text-white"
+                    className="rounded bg-[var(--stage-solid)] px-1 py-0.5 font-sans text-[10px] font-semibold leading-none text-[var(--stage-on-solid)]"
                     title={t('此文件已修改', 'Modified')}
                   >
                     {t('已改', 'Edited')}

@@ -209,17 +209,17 @@ const GROUP_TYPE_BADGE: Record<
   group: {
     zh: '组别名',
     en: 'Group',
-    cls: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+    cls: 'border-[var(--stage-deliver-border)] bg-[var(--stage-deliver-chip)] text-[var(--stage-deliver-text)]',
   },
   alias: {
     zh: '单个别名',
     en: 'Alias',
-    cls: 'border-teal-500/30 bg-teal-500/10 text-teal-700 dark:text-teal-300',
+    cls: 'border-[var(--stage-collect-border)] bg-[var(--stage-collect-chip)] text-[var(--stage-collect-text)]',
   },
   'multi-alias': {
     zh: '连续别名组',
     en: 'Multi-alias',
-    cls: 'border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300',
+    cls: 'border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand-primary)]',
   },
   plain: {
     zh: '普通词组',
@@ -440,13 +440,13 @@ function SortableGroupCard({
             {t('{v0} 条', '{v0} rules', { v0: activeTotal })}
           </Badge>
           {activeReqCount > 0 && (
-            <Badge tone="success">+{activeReqCount}</Badge>
+            <Badge tone="brand">+{activeReqCount}</Badge>
           )}
           {activeExcludeCount > 0 && (
             <Badge tone="warning">!{activeExcludeCount}</Badge>
           )}
           {hasRegex && (
-            <span className="hidden @min-[40rem]/section:inline-flex items-center rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-0.5 font-mono text-xs font-medium text-violet-700 dark:text-violet-300">
+            <span className="hidden @min-[40rem]/section:inline-flex items-center rounded-full border border-[var(--brand-border)] bg-[var(--brand-soft)] px-2.5 py-0.5 font-mono text-xs font-medium text-[var(--brand-primary)]">
               /regex/
             </span>
           )}
@@ -630,7 +630,7 @@ function SortableGroupCard({
                       id={`freq-rule-${item.id}`}
                       className={cn(
                         'grid grid-cols-1 gap-2 rounded-xl border p-2 @min-[40rem]/section:grid-cols-[148px_1fr_68px_156px_34px] @min-[40rem]/section:items-center @min-[40rem]/section:border-transparent @min-[40rem]/section:bg-[var(--bg-subtle)]/65 @min-[40rem]/section:p-1.5',
-                        item.kind === 'required' && '@min-[40rem]/section:border-l-2 @min-[40rem]/section:border-l-teal-500/60',
+                        item.kind === 'required' && '@min-[40rem]/section:border-l-2 @min-[40rem]/section:border-l-[var(--brand-primary)]/60',
                         item.kind === 'exclude' && '@min-[40rem]/section:border-l-2 @min-[40rem]/section:border-l-amber-500/60',
                       )}
                     >
@@ -645,7 +645,7 @@ function SortableGroupCard({
 
                       <div className="relative">
                         {item.isRegex && (
-                          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm text-violet-600 dark:text-violet-400">
+                          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm text-[var(--brand-primary)]">
                             /
                           </span>
                         )}
@@ -680,7 +680,7 @@ function SortableGroupCard({
                           spellCheck={false}
                         />
                         {item.isRegex && (
-                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-sm text-violet-600 dark:text-violet-400">
+                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-sm text-[var(--brand-primary)]">
                             /{item.regexFlags}
                           </span>
                         )}
@@ -694,7 +694,7 @@ function SortableGroupCard({
                         className={cn(
                           'tr-focus-ring inline-flex h-9 items-center justify-center rounded-xl border font-mono text-xs font-medium transition-colors cursor-pointer',
                           item.isRegex
-                            ? 'border-violet-500/40 bg-violet-500/12 text-violet-700 dark:text-violet-300'
+                            ? 'border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand-primary)]'
                             : 'border-[var(--border-default)] bg-[var(--bg-base)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]',
                         )}
                         title={t('切换正则表达式匹配 /.../', 'Toggle /regex/ matching')}
@@ -754,7 +754,7 @@ function SortableGroupCard({
                   <span>{t('添加规则行', 'Add Row')}</span>
                 </Button>
                 <Button variant="ghost" size="xs" onClick={() => handleAddItem('required', false)}>
-                  <Plus className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                  <Plus className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
                   <span>{t('+必须词', '+Required')}</span>
                 </Button>
                 <Button variant="ghost" size="xs" onClick={() => handleAddItem('exclude', false)}>
@@ -1346,7 +1346,7 @@ export function FilterSection() {
                     </span>
                   )}
                   {isPreviewTab && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
                       <Eye className="h-2.5 w-2.5 shrink-0" />
                       <span>{t('预览中', 'Preview')}</span>
                     </span>
@@ -1475,7 +1475,7 @@ export function FilterSection() {
               <div className="flex flex-col gap-2.5 @min-[40rem]/section:flex-row @min-[40rem]/section:items-center">
                 <div className="relative flex-1">
                   {newGlobalIsRegex && (
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm text-violet-600 dark:text-violet-400">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm text-[var(--brand-primary)]">
                       /
                     </span>
                   )}
@@ -1501,7 +1501,7 @@ export function FilterSection() {
                     spellCheck={false}
                   />
                   {newGlobalIsRegex && (
-                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-sm text-violet-600 dark:text-violet-400">
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-sm text-[var(--brand-primary)]">
                       /
                     </span>
                   )}
@@ -1514,7 +1514,7 @@ export function FilterSection() {
                     className={cn(
                       'tr-focus-ring inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-medium transition-colors cursor-pointer',
                       newGlobalIsRegex
-                        ? 'border-violet-500/40 bg-violet-500/12 text-violet-700 dark:text-violet-300'
+                        ? 'border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand-primary)]'
                         : 'border-[var(--border-default)] bg-[var(--bg-base)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]',
                     )}
                   >
@@ -1563,12 +1563,12 @@ export function FilterSection() {
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded-full border py-1.5 pl-3 pr-2 text-[13px] font-medium transition-colors',
                       gf.isRegex
-                        ? 'border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300 font-mono'
+                        ? 'border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand-primary)] font-mono'
                         : 'border-red-500/20 bg-red-500/8 text-[var(--text-primary)]',
                     )}
                   >
                     {gf.isRegex && (
-                      <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-xs font-sans font-semibold">
+                      <span className="rounded bg-[var(--brand-primary)]/15 px-1.5 py-0.5 text-xs font-sans font-semibold">
                         regex
                       </span>
                     )}
@@ -1733,7 +1733,7 @@ export function FilterSection() {
                             onClick={() => setGroupTypeModalState({ open: true, insertIndex: 0 })}
                             title={t('在最顶部插入词组（#1 最高优先级）', 'Insert group at top (#1 highest priority)')}
                             aria-label={t('在最顶部插入词组', 'Insert group at top')}
-                            className="tr-focus-ring relative inline-flex h-6 items-center gap-1 rounded-full border border-[var(--brand-primary)] bg-[var(--brand-primary)] px-2.5 text-[11px] font-medium text-white shadow-[var(--shadow-sm)] opacity-0 scale-90 transition-all duration-150 group-hover/ins:opacity-100 group-hover/ins:scale-100 group-focus-within/ins:opacity-100 group-focus-within/ins:scale-100 hover:bg-[var(--brand-primary-hover)] cursor-pointer"
+                            className="tr-focus-ring relative inline-flex h-6 items-center gap-1 rounded-full border border-[var(--brand-primary)] bg-[var(--brand-solid)] px-2.5 text-[11px] font-medium text-white shadow-[var(--shadow-sm)] opacity-0 scale-90 transition-all duration-150 group-hover/ins:opacity-100 group-hover/ins:scale-100 group-focus-within/ins:opacity-100 group-focus-within/ins:scale-100 hover:bg-[var(--brand-solid-hover)] cursor-pointer"
                           >
                             <Plus className="h-3.5 w-3.5" />
                             <span>{t('在顶部插入词组', 'Insert at top')}</span>
@@ -1791,7 +1791,7 @@ export function FilterSection() {
                                   }
                                   title={t('在第 #{v0} 组下方插入词组', 'Insert group below #{v0}', { v0: originalIndex + 1 })}
                                   aria-label={t('在第 #{v0} 组下方插入词组', 'Insert group below #{v0}', { v0: originalIndex + 1 })}
-                                  className="tr-focus-ring relative inline-flex h-6 items-center gap-1 rounded-full border border-[var(--brand-primary)] bg-[var(--brand-primary)] px-2.5 text-[11px] font-medium text-white shadow-[var(--shadow-sm)] opacity-0 scale-90 transition-all duration-150 group-hover/ins:opacity-100 group-hover/ins:scale-100 group-focus-within/ins:opacity-100 group-focus-within/ins:scale-100 hover:bg-[var(--brand-primary-hover)] cursor-pointer"
+                                  className="tr-focus-ring relative inline-flex h-6 items-center gap-1 rounded-full border border-[var(--brand-primary)] bg-[var(--brand-solid)] px-2.5 text-[11px] font-medium text-white shadow-[var(--shadow-sm)] opacity-0 scale-90 transition-all duration-150 group-hover/ins:opacity-100 group-hover/ins:scale-100 group-focus-within/ins:opacity-100 group-focus-within/ins:scale-100 hover:bg-[var(--brand-solid-hover)] cursor-pointer"
                                 >
                                   <Plus className="h-3.5 w-3.5" />
                                   <span>{t('在此处插入词组', 'Insert group here')}</span>

@@ -99,6 +99,8 @@ export const KO_DICT: Record<string, string> = {
   "A headline must match every required term to qualify for the group.": "그룹에 포함되려면 제목이 모든 필수어 조건을 만족해야 합니다.",
   "A headline satisfies the ordinary-term condition by matching any plain term or regular expression in the group.": "제목이 그룹 내 일반 키워드나 정규표현식 중 하나라도 일치하면 일반어 조건을 만족합니다.",
   "A PROJECT BY": "프로젝트 제공:",
+  "Built by CompleteTech LLC": "CompleteTech LLC 제작",
+  "Built by CompleteTech LLC, based on TrendRadar by sansan0": "CompleteTech LLC 제작 · sansan0의 TrendRadar 기반",
   "A topic result limit must be a positive integer. This setting is skipped.": "주제 결과 제한 수는 양의 정수여야 합니다. 이 설정은 건너뜁니다.",
   "A topic without an explicit name takes its display title from the first query.": "명시적 이름이 없는 주제는 첫 번째 검색어를 표시 제목으로 사용합니다.",
   "A topic-level domain block excludes the site from this topic.": "주제별 도메인 차단은 해당 주제에서만 해당 사이트를 제외합니다.",

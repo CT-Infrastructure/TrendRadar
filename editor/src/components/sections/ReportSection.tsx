@@ -1032,7 +1032,7 @@ export function ReportSection() {
                         className={cn(
                           'tr-focus-ring inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-all cursor-pointer',
                           picked
-                            ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white shadow-[var(--shadow-xs)]'
+                            ? 'border-[var(--brand-primary)] bg-[var(--brand-solid)] text-white shadow-[var(--shadow-xs)]'
                             : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--brand-border)] hover:text-[var(--text-primary)]',
                         )}
                       >
@@ -1077,7 +1077,7 @@ export function ReportSection() {
                         className={cn(
                           'tr-focus-ring inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-all cursor-pointer',
                           picked
-                            ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white shadow-[var(--shadow-xs)]'
+                            ? 'border-[var(--brand-primary)] bg-[var(--brand-solid)] text-white shadow-[var(--shadow-xs)]'
                             : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--brand-border)] hover:text-[var(--text-primary)]',
                         )}
                       >
@@ -1161,11 +1161,11 @@ export function ReportSection() {
                   {t('排名', 'Rank')} {Math.round(pctRank)}%
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
-                  <span className="h-2.5 w-2.5 rounded-full bg-teal-500" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--brand-gold)]" />
                   {t('频次', 'Frequency')} {Math.round(pctFreq)}%
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--brand-violet)]" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--brand-indigo)]" />
                   {t('高排名热度', 'Hotness')} {Math.round(pctHot)}%
                 </span>
               </div>
@@ -1196,13 +1196,13 @@ export function ReportSection() {
               )}
               {pctFreq > 0 && (
                 <div
-                  className="h-full bg-teal-500 transition-all duration-200"
+                  className="h-full bg-[var(--brand-gold)] transition-all duration-200"
                   style={{ width: `${pctFreq}%` }}
                 />
               )}
               {pctHot > 0 && (
                 <div
-                  className="h-full bg-[var(--brand-violet)] transition-all duration-200"
+                  className="h-full bg-[var(--brand-indigo)] transition-all duration-200"
                   style={{ width: `${pctHot}%` }}
                 />
               )}
@@ -1256,7 +1256,7 @@ export function ReportSection() {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-sm">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-teal-500" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--brand-gold)]" />
                   <span className="font-medium text-[var(--text-primary)]">
                     {t('频次权重 (frequency)', 'Frequency Weight (frequency)')}
                   </span>
@@ -1280,7 +1280,7 @@ export function ReportSection() {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-sm">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--brand-violet)]" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--brand-indigo)]" />
                   <span className="font-medium text-[var(--text-primary)]">
                     {t('高排名热度权重 (hotness)', 'Hotness Weight (hotness)')}
                   </span>

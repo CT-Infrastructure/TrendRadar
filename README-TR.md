@@ -3,8 +3,8 @@
 
 <!-- sync:banner:start -->
 <p align="center">
-  <a href="https://github.com/sansan0/TrendRadar" title="TrendRadar">
-    <img src="_image/banner.webp" alt="TrendRadar – İlgi alanlarınıza göre haber özetleri" width="100%">
+  <a href="https://github.com/CT-Infrastructure/TrendRadar" title="TrendRadar">
+    <img src="docs/images/banner.png" alt="TrendRadar by CompleteTech LLC – İlgi alanlarınıza göre haber özetleri" width="100%">
   </a>
 </p>
 <!-- sync:banner:end -->

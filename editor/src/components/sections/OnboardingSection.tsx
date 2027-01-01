@@ -174,7 +174,7 @@ export function OnboardingSection() {
                 className={cn(
                   'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors',
                   selected
-                    ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                    ? 'border-[var(--brand-primary)] bg-[var(--brand-solid)] text-white'
                     : 'border-[var(--border-strong)]',
                 )}
               >

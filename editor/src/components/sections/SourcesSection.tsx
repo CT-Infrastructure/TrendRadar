@@ -1011,7 +1011,7 @@ function SearchTopicCard({
                       key={chip}
                       type="button"
                       onClick={() => insertSnippet(chip)}
-                      className="tr-focus-ring rounded-md border border-[var(--brand-border)] bg-[var(--brand-soft)] px-2.5 py-0.5 font-mono text-xs text-[var(--brand-primary)] transition-colors hover:bg-[var(--brand-primary)] hover:text-white cursor-pointer"
+                      className="tr-focus-ring rounded-md border border-[var(--brand-border)] bg-[var(--brand-soft)] px-2.5 py-0.5 font-mono text-xs text-[var(--brand-primary)] transition-colors hover:bg-[var(--brand-solid)] hover:text-white cursor-pointer"
                     >
                       + {chip}
                     </button>

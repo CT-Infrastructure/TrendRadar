@@ -682,7 +682,7 @@ class ReportNotificationAndAIIntegrationTests(unittest.TestCase):
         self.assertIn("低空经济政策", email_html)
         self.assertIn("人工智能监管", email_html)
         self.assertIn("第二主题政策要点", email_html)
-        self.assertIn("background-color: #4f46e5;", email_html)
+        self.assertIn("background-color: #0F172A;", email_html)
         self.assertLess(len(email_html.encode("utf-8")), len(browser_html.encode("utf-8")) * 0.55)
 
     def test_notification_splitter_renders_web_search(self):

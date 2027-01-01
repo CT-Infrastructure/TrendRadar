@@ -189,6 +189,7 @@ export function stageStyleVars(stage: PipelineStageKey): CSSProperties {
   return {
     '--stage-bar': `var(--stage-${stage}-bar)`,
     '--stage-solid': `var(--stage-${stage}-solid)`,
+    '--stage-on-solid': `var(--stage-${stage}-on-solid)`,
     '--stage-text': `var(--stage-${stage}-text)`,
     '--stage-soft': `var(--stage-${stage}-soft)`,
     '--stage-chip': `var(--stage-${stage}-chip)`,

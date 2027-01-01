@@ -21,7 +21,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const BUTTON_VARIANT_CLS: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--brand-primary)] text-white hover:bg-[var(--brand-primary-hover)] shadow-[var(--shadow-xs)] border border-transparent',
+    'bg-[var(--brand-solid)] text-white hover:bg-[var(--brand-solid-hover)] shadow-[var(--shadow-xs)] border border-transparent',
   secondary:
     'bg-[var(--bg-muted)] text-[var(--text-primary)] hover:bg-[var(--border-default)] border border-transparent',
   outline:
@@ -165,7 +165,7 @@ export function Switch({
       className={cn(
         'tr-focus-ring relative inline-flex h-[22px] w-10 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
         checked
-          ? 'bg-[var(--brand-primary)] border-[var(--brand-primary)]'
+          ? 'bg-[var(--brand-solid)] border-[var(--brand-primary)]'
           : 'bg-[var(--bg-muted)] border-[var(--border-strong)]',
       )}
     >

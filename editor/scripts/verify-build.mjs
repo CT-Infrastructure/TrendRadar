@@ -149,7 +149,7 @@ const checks = [
     sitemapXml.includes('<loc>https://sansan0.github.io/TrendRadar/en/</loc>') &&
     llmsTxt.includes('https://sansan0.github.io/TrendRadar/en/')],
   ['unified favicon assets present',
-    ['favicon-32x32.png', 'favicon-64x64.png', 'apple-touch-icon.png'].every((f) => fs.existsSync(path.join(distDir, f)))],
+    ['favicon.svg', 'favicon-32x32.png', 'favicon-64x64.png', 'apple-touch-icon.png'].every((f) => fs.existsSync(path.join(distDir, f)))],
   ['contains trendradar.sandev.cc', jsBundle.includes('https://trendradar.sandev.cc')],
   ['contains sandev.cc', jsBundle.includes('https://sandev.cc')],
   ['contains ocr.sandev.cc', jsBundle.includes('https://ocr.sandev.cc')],
