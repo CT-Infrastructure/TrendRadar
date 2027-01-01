@@ -16,6 +16,7 @@
   "jev": {
     "simulation": {
       "default_accuracy": 0.85,
+      "importance_accuracy": 0.85,
       "cohort_accuracy": {"competing_tags": 0.6, "injection": 0.6, "ad": 0.7, "rank_bias": 0.8},
       "abstain_rate": 0.04,
       "cohort_abstain_rate": {"competing_tags": 0.2, "injection": 0.2},

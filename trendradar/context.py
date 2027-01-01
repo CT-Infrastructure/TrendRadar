@@ -39,9 +39,12 @@ from trendradar.notification import (
     NotificationDispatcher,
 )
 from trendradar.ai import AITranslator
+from trendradar.ai.jev_client import DecisionClient, JevClient
+from trendradar.core.jev_config import JevSettings
 from trendradar.ai.filter import AIFilterResult
 from trendradar.ai.filter_pipeline import AIFilterPipeline, _TagExtractionError
 from trendradar.storage import get_storage_manager
+
 
 
 class AppContext:
@@ -66,7 +69,8 @@ class AppContext:
         html = ctx.generate_html_report(stats, total_titles, ...)
     """
 
-    def __init__(self, config: Dict[str, Any]):
+    def __init__(self, config: Dict[str, Any], *, jev_client: DecisionClient | None = None,
+                 jev_shadow_recorder: Any = None):
         """
         初始化应用上下文
 
@@ -76,6 +80,16 @@ class AppContext:
         self.config = config
         self._storage_manager = None
         self._scheduler = None
+        # All features in this run share one budget and circuit, including concurrent callers.
+        settings = JevSettings.from_mapping(config.get("JEV"))
+        self.jev_client: DecisionClient = jev_client if jev_client is not None else JevClient(settings)
+        # Observe-only headline classification results (ai_filter.jev_shadow). Never read by reports.
+        self.jev_shadow_recorder = jev_shadow_recorder
+        self.trust_client = self.jev_client if settings.active and settings.screen_sources else None
+        # ai_routing shares this run's Jev client and one budget across analysis, filter and translation.
+        self.schedule_period_key: Optional[str] = None
+        self._ai_router = None
+        self._ai_router_built = False
 
     # === 配置访问 ===
 
@@ -120,6 +134,16 @@ class AppContext:
         return self.rss_config.get("FEEDS", [])
 
     @property
+    def web_search_config(self) -> Dict:
+        """获取联网搜索配置"""
+        return self.config.get("WEB_SEARCH", {})
+
+    @property
+    def web_search_enabled(self) -> bool:
+        """联网搜索是否启用"""
+        return bool(self.web_search_config.get("ENABLED", False))
+
+    @property
     def display_mode(self) -> str:
         """获取显示模式 (keyword | platform)"""
         return self.config.get("DISPLAY_MODE", "keyword")
@@ -132,7 +156,7 @@ class AppContext:
     @property
     def region_order(self) -> List[str]:
         """获取区域显示顺序"""
-        default_order = ["hotlist", "rss", "new_items", "standalone", "ai_analysis"]
+        default_order = ["hotlist", "rss", "web_search", "new_items", "standalone", "ai_analysis"]
         return self.config.get("DISPLAY", {}).get("REGION_ORDER", default_order)
 
     @property
@@ -316,6 +340,8 @@ class AppContext:
         update_info: Optional[Dict] = None,
         rss_items: Optional[List[Dict]] = None,
         rss_new_items: Optional[List[Dict]] = None,
+        search_items: Optional[List[Dict]] = None,
+        search_new_items: Optional[List[Dict]] = None,
         ai_analysis: Optional[Any] = None,
         standalone_data: Optional[Dict] = None,
         frequency_file: Optional[str] = None,
@@ -335,7 +361,16 @@ class AppContext:
             output_dir="output",
             date_folder=self.format_date(),
             time_filename=self.format_time(),
-            render_html_func=lambda *args, **kwargs: self.render_html(*args, rss_items=rss_items, rss_new_items=rss_new_items, ai_analysis=ai_analysis, standalone_data=standalone_data, **kwargs),
+            render_html_func=lambda *args, **kwargs: self.render_html(
+                *args,
+                rss_items=rss_items,
+                rss_new_items=rss_new_items,
+                search_items=search_items,
+                search_new_items=search_new_items,
+                ai_analysis=ai_analysis,
+                standalone_data=standalone_data,
+                **kwargs,
+            ),
             report_metadata=report_metadata,
             translate_report_func=translate_report_func,
         )
@@ -348,6 +383,8 @@ class AppContext:
         update_info: Optional[Dict] = None,
         rss_items: Optional[List[Dict]] = None,
         rss_new_items: Optional[List[Dict]] = None,
+        search_items: Optional[List[Dict]] = None,
+        search_new_items: Optional[List[Dict]] = None,
         ai_analysis: Optional[Any] = None,
         standalone_data: Optional[Dict] = None,
     ) -> str:
@@ -361,6 +398,8 @@ class AppContext:
             get_time_func=self.get_time,
             rss_items=rss_items,
             rss_new_items=rss_new_items,
+            search_items=search_items,
+            search_new_items=search_new_items,
             display_mode=self.display_mode,
             ai_analysis=ai_analysis,
             show_new_section=self.show_new_section,
@@ -411,29 +450,19 @@ class AppContext:
         mode: str = "daily",
         rss_items: Optional[list] = None,
         rss_new_items: Optional[list] = None,
+        search_items: Optional[list] = None,
+        search_new_items: Optional[list] = None,
+        show_search_snippet: Optional[bool] = None,
         ai_content: Optional[str] = None,
         standalone_data: Optional[Dict] = None,
         ai_stats: Optional[Dict] = None,
         report_type: str = "Trend Analysis Report",
     ) -> List[str]:
-        """分批处理消息内容（支持热榜+RSS合并+AI分析+独立展示区）
-
-        Args:
-            report_data: 报告数据
-            format_type: 格式类型
-            update_info: 更新信息
-            max_bytes: 最大字节数
-            mode: 报告模式
-            rss_items: RSS 统计条目列表
-            rss_new_items: RSS 新增条目列表
-            ai_content: AI 分析内容（已渲染的字符串）
-            standalone_data: 独立展示区数据
-            ai_stats: AI 分析统计数据
-            report_type: 报告类型
-
-        Returns:
-            分批后的消息内容列表
-        """
+        """分批处理消息内容（支持热榜+RSS+联网搜索合并+AI分析+独立展示区）"""
+        if show_search_snippet is None:
+            show_search_snippet = bool(
+                self.web_search_config.get("NOTIFICATION_SHOW_SNIPPET", False)
+            )
         return split_content_into_batches(
             report_data=report_data,
             format_type=format_type,
@@ -450,6 +479,9 @@ class AppContext:
             get_time_func=self.get_time,
             rss_items=rss_items,
             rss_new_items=rss_new_items,
+            search_items=search_items,
+            search_new_items=search_new_items,
+            show_search_snippet=show_search_snippet,
             timezone=self.config.get("TIMEZONE", DEFAULT_TIMEZONE),
             display_mode=self.display_mode,
             ai_content=ai_content,
@@ -469,7 +501,8 @@ class AppContext:
         trans_config = self.config.get("AI_TRANSLATION", {})
         if trans_config.get("ENABLED", False):
             ai_config = self.config.get("AI", {})
-            translator = AITranslator(trans_config, ai_config)
+            translator = AITranslator(trans_config, ai_config, router=self.get_ai_router())
+            translator.trust_client = self.trust_client
 
         return NotificationDispatcher(
             config=self.config,
@@ -497,14 +530,48 @@ class AppContext:
             )
         return self._scheduler
 
+    # === AI 模型路由与预算 ===
+
+    def get_ai_router(self):
+        """Return the run's AIRouter, or None when ai_routing is off (the default)."""
+        if not self._ai_router_built:
+            from trendradar.ai.routing import build_router
+
+            self._ai_router = build_router(
+                self.config, now=self.get_time(), schedule_period_key=self.schedule_period_key,
+                decision_client=self.jev_client,
+            )
+            self._ai_router_built = True
+        return self._ai_router
+
     # === AI 智能筛选 ===
 
     def _get_ai_filter_pipeline(self) -> "AIFilterPipeline":
+        storage = self.get_storage_manager()
+        filter_config = self.config.get("AI_FILTER", {})
+        wants_jev = (filter_config.get("JEV_SHADOW") is True
+                     or (filter_config.get("JEV_HYBRID") or {}).get("rollout", "off") != "off")
+        if self.jev_shadow_recorder is None and wants_jev:
+            self.jev_shadow_recorder = self._default_jev_shadow_recorder(storage)
         return AIFilterPipeline(
             config=self.config,
-            storage_manager=self.get_storage_manager(),
+            storage_manager=storage,
             get_time_func=self.get_time,
+            jev_client=self.jev_client,
+            jev_shadow_recorder=self.jev_shadow_recorder,
+            router=self.get_ai_router(),
         )
+
+    def _default_jev_shadow_recorder(self, storage):
+        """Use the #4 decision ledger when this build has it; otherwise keep run-scoped observations."""
+        from trendradar.ai.jev_shadow import InMemoryShadowRecorder, StorageShadowRecorder
+        from trendradar.core.jev_config import SDK_VERSION
+        try:
+            if StorageShadowRecorder.available(storage):
+                return StorageShadowRecorder(storage, model_version=f"typesafe-sdk-{SDK_VERSION}")
+        except Exception:
+            pass
+        return InMemoryShadowRecorder()
 
     def run_ai_filter(self, interests_file: Optional[str] = None) -> Optional[AIFilterResult]:
         """执行 AI 智能筛选完整流程"""

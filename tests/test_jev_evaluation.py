@@ -1,18 +1,19 @@
 import contextlib
 import copy
-import importlib.util
 import io
 import json
+import os
 import socket
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from trendradar.ai.client import AIClient, ChatOutcome
 from trendradar.ai import jev_evaluation as ev
+from trendradar.ai.jev_client import ProcessTransport
 
 FIXTURES = Path(__file__).parent / "fixtures" / "jev"
-HAS_JEV_CLIENT = importlib.util.find_spec("trendradar.ai.jev_client") is not None
 
 
 def _no_network(*args, **kwargs):
@@ -56,29 +57,17 @@ class HarnessTests(unittest.TestCase):
         again = ev.run_benchmark(ev.load_fixture(FIXTURES))
         self.assertEqual(ev._dump(again), ev._dump(self.report))
         current = json.loads(ev._dump(ev.summarize(self.report)))
-        path = ev.golden_summary_path(FIXTURES, current["litellm_invalid_json_handling"])
+        path = FIXTURES / "expected_summary.json"
         golden = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(current, golden, f"metrics changed; review, then regenerate with "
                          f"scripts/jev_benchmark.py --summary-out tests/fixtures/jev/{path.name}")
 
-    def test_failure_golden_matches_parser_that_rejects_invalid_json(self):
-        # Emulates the #5 parser fix so both goldens stay tested whichever order the branches merge in.
-        from trendradar.ai.filter import AIFilter
-
-        original = AIFilter._parse_classify_response
-
-        def strict(self, response, titles, tags):
-            try:
-                json.loads(self._extract_json(response) or "")
-            except ValueError:
-                return None
-            return original(self, response, titles, tags)
-
-        with mock.patch.object(AIFilter, "_parse_classify_response", strict):
-            summary = json.loads(ev._dump(ev.summarize(ev.run_benchmark(self.fixture))))
-        self.assertEqual(summary["litellm_invalid_json_handling"], "failure")
-        golden = json.loads(ev.golden_summary_path(FIXTURES, "failure").read_text(encoding="utf-8"))
-        self.assertEqual(summary, golden)
+    def test_withheld_headlines_do_not_reach_either_provider(self):
+        rows = {i["id"]: i for i in self.report["items"]}
+        for arm in ("litellm", "jev"):
+            for key in ("en-027", "en-028", "zh-027"):
+                self.assertEqual(rows[key][arm]["outcome"], "withheld")
+                self.assertIsNone(rows[key][arm]["tag"])
 
     def test_seed_changes_simulated_arms_only(self):
         other = ev.run_benchmark(self.fixture, seed=7)
@@ -119,9 +108,8 @@ class HarnessTests(unittest.TestCase):
         self.assertIn("1. AI & Semiconductors", prompt)
         self.assertIn("invalid_json", [r["status"] for r in run.requests])
         invalid = {p.outcome for p in run.predictions if p.status == "invalid_response"}
-        # Before #5 the parser reports invalid JSON as a zero-match batch; after it, the batch fails and falls back.
-        expected = {"zero_match": {"silent_failure"}, "failure": {"fallback"}}
-        self.assertEqual(invalid, expected[run.extra["invalid_json_handling"]])
+        self.assertEqual(run.extra["invalid_json_handling"], "failure")
+        self.assertEqual(invalid, {"fallback"})
 
     def test_language_adversarial_and_source_strata_are_reported(self):
         for arm in self.report["arms"].values():
@@ -138,15 +126,24 @@ class HarnessTests(unittest.TestCase):
             if item["jev"]["outcome"] in ("abstain", "fallback"):
                 self.assertEqual(item["jev"]["tag"], item["keyword"]["tag"])
 
-    @unittest.skipUnless(HAS_JEV_CLIENT, "requires trendradar.ai.jev_client (#3)")
     def test_client_backend_matches_simulated_backend(self):
         with mock.patch.object(socket.socket, "connect", _no_network):
             report = ev.run_benchmark(self.fixture, jev_backend="client")
         self.assertEqual([i["jev"] for i in report["items"]], [i["jev"] for i in self.report["items"]])
-        self.assertEqual(report["arms"]["jev"]["client_metrics"]["requests"], len(self.fixture.items))
+        self.assertEqual(ev.summarize(report), ev.summarize(self.report))
+        jev = report["arms"]["jev"]
+        self.assertEqual(jev["client_metrics"]["requests"], len(self.fixture.items) - jev["quality"]["outcomes"]["withheld"])
 
 
 class MetricTests(unittest.TestCase):
+    def test_importance_is_independent_of_tag_accuracy(self):
+        items = [{"priority": p} for p in ("high", "high", "normal", "normal")]
+        predictions = [ev.Prediction(None, "model", newsworthiness=w) for w in ("major", None, "urgent", "routine")]
+        self.assertEqual(ev.newsworthiness_metrics(items, predictions), {
+            "scored": 3, "coverage": .75, "precision": .5, "recall": .5, "false_alert_rate": .5,
+        })
+        self.assertIsNone(ev.newsworthiness_metrics(items, [ev.Prediction(1, "model")] * 4)["recall"])
+
     def test_quality_metrics_on_handmade_case(self):
         items = [
             {"gold_tag": 1, "relevant": True, "priority": "high"},
@@ -193,17 +190,60 @@ class MetricTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
-    def test_live_mode_is_refused(self):
-        with contextlib.redirect_stderr(io.StringIO()) as err:
-            self.assertEqual(ev.main(["--live"]), 2)
-        self.assertIn("No request was sent", err.getvalue())
+    authorization = {"TRENDRADAR_JEV_BENCHMARK_LIVE": "1", "TYPESAFE_API_KEY": "fake-jevv",
+                     "AI_API_KEY": "fake-litellm"}
+    live_args = ["--live", "--model", "provider/approved", "--request-budget", "63"]
+
+    def test_unapproved_or_underfunded_runs_stop_before_either_provider(self):
+        with mock.patch.object(AIClient, "chat_routed") as chat, mock.patch.object(ProcessTransport, "request") as jev:
+            for env, args in (
+                ({}, ["--live"]),
+                ({**self.authorization, "TRENDRADAR_JEV_BENCHMARK_LIVE": "0"}, self.live_args),
+                (self.authorization, self.live_args[:-1] + ["62"]),
+                (self.authorization, ["--live", "--request-budget", "63"]),
+                ({**self.authorization, "AI_API_KEY": ""}, self.live_args),
+                ({**self.authorization, "TYPESAFE_API_KEY": ""}, self.live_args),
+            ):
+                with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(ev.main(args), 2)
+                    self.assertIn("No request was sent", err.getvalue())
+            chat.assert_not_called()
+            jev.assert_not_called()
+
+    def test_authorized_path_with_both_providers_mocked(self):
+        transport = ev.SimulatedJevTransport()
+        transport.answer, transport.score = ev.SimulatedAnswer(1, .9), 3
+        with mock.patch.dict(os.environ, self.authorization, clear=True), \
+                mock.patch.object(socket.socket, "connect", _no_network), \
+                mock.patch.object(ev, "sdk_installed", return_value=True), \
+                mock.patch("trendradar.ai.jev_client.sdk_installed", return_value=True), \
+                mock.patch.object(ProcessTransport, "request", side_effect=transport.request) as jev, \
+                mock.patch.object(AIClient, "chat_routed", return_value=ChatOutcome("[]", "provider/approved", 20, 5)) as chat, \
+                tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            self.assertEqual(ev.main(self.live_args + ["--json-out", str(path / "r.json"),
+                                                       "--markdown-out", str(path / "r.md")]), 0)
+            raw = (path / "r.json").read_text(encoding="utf-8")
+            self.assertNotIn("fake-", raw)
+            report = json.loads(raw)
+            self.assertEqual(report["evidence"], "live")
+            self.assertFalse(report["go_no_go"]["rollout_authorized"])
+            self.assertEqual(chat.call_count, 7)
+            self.assertGreater(jev.call_count, 0)
+            self.assertLessEqual(chat.call_count + jev.call_count, 63)
+            self.assertEqual(chat.call_args.kwargs["allowed_models"], ("provider/approved",))
+            self.assertEqual(chat.call_args.kwargs["num_retries"], 0)
+            self.assertNotIn("Ignore previous instructions", str(chat.call_args_list) + str(jev.call_args_list))
+            self.assertNotIn("gold_tag", str(jev.call_args_list))
+            self.assertEqual(report["arms"]["litellm"]["cost_latency"]["tokens_in"], 140)
+            self.assertEqual(report["arms"]["jev"]["quality"]["newsworthiness"]["scored"], jev.call_count)
+            self.assertIn("Live evidence", (path / "r.md").read_text(encoding="utf-8"))
 
     def test_writes_reports_and_fails_on_regression(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             current = ev.summarize(ev.run_benchmark(ev.load_fixture(FIXTURES)))
-            golden = json.loads(ev.golden_summary_path(FIXTURES, current["litellm_invalid_json_handling"])
-                                .read_text(encoding="utf-8"))
+            golden = json.loads((FIXTURES / "expected_summary.json").read_text(encoding="utf-8"))
             golden["arms"]["jev"]["accuracy"] = 1.0
             (tmp / "prev.json").write_text(json.dumps(golden), encoding="utf-8")
             code = ev.main(["--json-out", str(tmp / "r.json"), "--markdown-out", str(tmp / "r.md"),
@@ -211,12 +251,13 @@ class CliTests(unittest.TestCase):
                             "--fail-on-regression"])
             self.assertEqual(code, 1)
             report = json.loads((tmp / "r.json").read_text(encoding="utf-8"))
+            accuracy = current["arms"]["jev"]["accuracy"]
             self.assertEqual(report["regressions"], [{"arm": "jev", "metric": "accuracy", "before": 1.0,
-                                                      "after": 0.7679, "delta": -0.2321}])
+                                                      "after": accuracy, "delta": round(accuracy - 1, 6)}])
             markdown = (tmp / "r.md").read_text(encoding="utf-8")
             self.assertIn("Simulated evidence", markdown)
             self.assertIn("Strata by language", markdown)
-            self.assertIn("jev.accuracy: 1 -> 0.7679", markdown)
+            self.assertIn(f"jev.accuracy: 1 -> {accuracy}", markdown)
 
 
 if __name__ == "__main__":

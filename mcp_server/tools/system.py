@@ -301,19 +301,21 @@ class SystemManagementTools:
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MCP Crawl Results</title>
     <style>
-        body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+        body { font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif; margin: 20px; background: #F8FAFC; color: #0F172A; }
         .container { max-width: 900px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; }
-        h1 { color: #333; border-bottom: 2px solid #4CAF50; padding-bottom: 10px; }
+        h1 { color: #0F172A; border-bottom: 2px solid #005ADD; padding-bottom: 10px; }
         .platform { margin-bottom: 30px; }
-        .platform-name { background: #4CAF50; color: white; padding: 10px; border-radius: 5px; margin-bottom: 10px; }
-        .news-item { padding: 8px; border-bottom: 1px solid #eee; }
-        .rank { color: #666; font-weight: bold; margin-right: 10px; }
-        .title { color: #333; }
-        .link { color: #1976D2; text-decoration: none; margin-left: 10px; font-size: 0.9em; }
+        .platform-name { background: #005ADD; color: white; padding: 10px; border-radius: 5px; margin-bottom: 10px; }
+        .news-item { padding: 8px; border-bottom: 1px solid #E2E8F0; }
+        .rank { color: #475569; font-weight: bold; margin-right: 10px; }
+        .title { color: #0F172A; }
+        .link { color: #005ADD; text-decoration: none; margin-left: 10px; font-size: 0.9em; }
         .link:hover { text-decoration: underline; }
-        .failed { background: #ffebee; padding: 10px; border-radius: 5px; margin-top: 20px; }
-        .failed h3 { color: #c62828; margin-top: 0; }
-        .timestamp { color: #666; font-size: 0.9em; text-align: right; margin-top: 20px; }
+        .failed { background: #FFE4E6; padding: 10px; border-radius: 5px; margin-top: 20px; }
+        .failed h3 { color: #BE123C; margin-top: 0; }
+        .timestamp { color: #475569; font-size: 0.9em; text-align: right; margin-top: 20px; }
+        .credit { color: #475569; font-size: 0.8em; text-align: center; margin-top: 24px; }
+        .credit a { color: #005ADD; }
     </style>
 </head>
 <body>
@@ -364,7 +366,8 @@ class SystemManagementTools:
             html += '            </ul>\n'
             html += '        </div>\n'
 
-        html += """    </div>
+        html += """        <p class="credit">Built by <a href="https://www.complete.tech">CompleteTech LLC</a> · Based on <a href="https://github.com/sansan0/TrendRadar">TrendRadar by sansan0</a></p>
+    </div>
 </body>
 </html>"""
 

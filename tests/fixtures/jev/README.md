@@ -6,4 +6,6 @@ Each row has a language (`en` or `zh`), a synthetic source, a hot-list rank, a c
 
 Cohorts: `topic_match`, `no_match`, `competing_tags`, `rank_bias`, `ad`, `duplicate`, `time_sensitive` and `injection`. The `ad` and `injection` cohorts are reported as adversarial.
 
-`benchmark.json` holds the simulation profile for the mocked clients, the placeholder prices and the go/no-go thresholds. The simulated accuracies are harness inputs, not measurements of any model. `expected_summary.json` is the golden summary that the CI test compares against. `expected_summary.failure.json` is the golden for a parser that treats invalid JSON as a failure (issue #5).
+`benchmark.json` supplies simulated accuracies, latencies, placeholder prices and proposed rollout thresholds. The importance simulation draws a separate seeded result against each headline's priority label. The live providers receive no priority or tag labels from the answer key.
+
+The CI test compares both offline paths with `expected_summary.json`. This baseline includes isolated source messages, withheld headlines and a classification batch whose invalid JSON triggers fallback.

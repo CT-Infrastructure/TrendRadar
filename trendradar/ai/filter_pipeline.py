@@ -25,10 +25,16 @@ class AIFilterPipeline:
         config: Dict[str, Any],
         storage_manager: Any,
         get_time_func: Callable,
+        jev_client: Any = None,
+        jev_shadow_recorder: Any = None,
+        router: Any = None,
     ):
         self.config = config
         self.storage = storage_manager
         self.get_time = get_time_func
+        self._jev_client = jev_client
+        self._jev_shadow_recorder = jev_shadow_recorder
+        self.router = router  # optional run-scoped AIRouter (ai_routing)
 
         self._ai_config = config.get("AI", {})
         self._filter_config = config.get("AI_FILTER", {})
@@ -48,6 +54,7 @@ class AIFilterPipeline:
         self._max_news = config.get("MAX_NEWS_PER_KEYWORD", 0)
 
         self._feed_max_age_map = self._build_feed_max_age_map()
+        self.last_jev_hybrid_telemetry = None
 
     def _build_feed_max_age_map(self) -> Dict[str, int]:
         result = {}
@@ -74,7 +81,9 @@ class AIFilterPipeline:
         """
         filter_config = self._filter_config
 
-        ai_filter = AIFilter(self._ai_config, filter_config, self.get_time, self._debug)
+        ai_filter = AIFilter(self._ai_config, filter_config, self.get_time, self._debug, router=self.router)
+        if (self.config.get("JEV") or {}).get("screen_sources") is True:
+            ai_filter.trust_client = self._jev_client
 
         configured_interests = interests_file or filter_config.get("INTERESTS_FILE")
         effective_interests_file = configured_interests or "ai_interests.txt"
@@ -140,16 +149,52 @@ class AIFilterPipeline:
         if total_pending == 0:
             print("[AI Filter] No new articles to classify")
 
+        # 5a. Jev 混合筛选（默认关闭）：仅高置信度决策替代 LiteLLM，其余全部回退
+        pending = {"hotlist": pending_news, "rss": pending_rss}
+        mode, reason = self.jev_hybrid_mode()
+        self.last_jev_hybrid_telemetry = None
+        hybrid_plan = None
+        llm_news, llm_rss = pending_news, pending_rss
+        if mode == "apply":
+            hybrid_plan = self._run_jev_hybrid(
+                mode, reason, pending, active_tags, interests_content,
+                effective_interests_file, current_hash,
+            )
+            llm_news = hybrid_plan.fallback_items["hotlist"]
+            llm_rss = hybrid_plan.fallback_items["rss"]
+        elif mode == "off" and reason not in ("rollout_off", "jev_inactive"):
+            print(f"[Jev Hybrid] Off: {reason}; using the existing classifier")
+
         # 5. 批量分类
         total_results, succeeded_news_ids, succeeded_rss_ids = self._classify_batches(
-            ai_filter, pending_news, pending_rss, active_tags, interests_content, filter_config,
+            ai_filter, llm_news, llm_rss, active_tags, interests_content, filter_config,
         )
+        if hybrid_plan is not None:
+            total_results = total_results + hybrid_plan.results
+            succeeded_news_ids = succeeded_news_ids + hybrid_plan.decided_ids["hotlist"]
+            succeeded_rss_ids = succeeded_rss_ids + hybrid_plan.decided_ids["rss"]
 
         # 6. 保存结果
         self._save_results(
             total_results, succeeded_news_ids, succeeded_rss_ids,
             effective_interests_file, current_hash,
         )
+
+        # 6b. Jev 影子分类：只记录，不影响任何结果或状态
+        # Observe only after the baseline has run, so shadow requests cannot use up
+        # its routing budget. The two shadow switches share one pass.
+        if mode == "shadow":
+            self._run_jev_hybrid(
+                mode, reason, pending, active_tags, interests_content,
+                effective_interests_file, current_hash,
+                baseline=(total_results, succeeded_news_ids, succeeded_rss_ids),
+            )
+        elif mode == "off" and self.jev_shadow_enabled() and total_pending:
+            self._run_jev_shadow(
+                pending, active_tags, interests_content,
+                effective_interests_file, current_hash,
+                baseline=(total_results, succeeded_news_ids, succeeded_rss_ids),
+            )
 
         # 7. 结束批量模式
         self.storage.end_batch()
@@ -170,6 +215,93 @@ class AIFilterPipeline:
                 print(f"[AI Filter][DEBUG]   {key}: {count} items")
 
         return self._build_filter_result(all_results, active_tags, total_pending)
+
+    def jev_shadow_enabled(self) -> bool:
+        """Opt-in: ai_filter.jev_shadow plus an active jev configuration."""
+        if self._jev_client is None or self._filter_config.get("JEV_SHADOW") is not True:
+            return False
+        try:
+            from trendradar.core.jev_config import JevSettings
+            return JevSettings.from_mapping(self.config.get("JEV")).active
+        except Exception:
+            return False
+
+    def _observe_jev(self, pending, active_tags, interests_content, effective_interests_file, current_hash):
+        from trendradar.ai.jev_shadow import InMemoryShadowRecorder, JevShadowClassifier, ShadowContext
+        from trendradar.core.jev_config import JevSettings
+
+        settings = JevSettings.from_mapping(self.config.get("JEV"))
+        if self._jev_shadow_recorder is None:
+            self._jev_shadow_recorder = InMemoryShadowRecorder()
+        classifier = JevShadowClassifier(
+            self._jev_client, self._jev_shadow_recorder, max_workers=settings.max_concurrency,
+            include_importance=self._filter_config.get("JEV_SHADOW_IMPORTANCE", True) is not False,
+        )
+        context = ShadowContext(
+            date=self.get_time().strftime("%Y-%m-%d"), interests_file=effective_interests_file,
+            interests_hash=current_hash, model=settings.model,
+        )
+        tags = [dict(t) for t in active_tags]
+        observations = []
+        for source_type, items in pending.items():
+            observations.extend(classifier.classify(
+                items, source_type=source_type, active_tags=tags,
+                interests_content=interests_content, context=context,
+            ))
+        return observations
+
+    def _run_jev_shadow(self, pending, active_tags, interests_content,
+                        effective_interests_file, current_hash, *, baseline) -> None:
+        """Observe Jev decisions for this run's pending headlines. Never raises and never writes AI-filter state."""
+        try:
+            from trendradar.ai.jev_shadow import summarize
+            observations = self._observe_jev(pending, active_tags, interests_content,
+                                             effective_interests_file, current_hash)
+            print(summarize(observations))
+            self._record_jev_agreement(observations, *baseline)
+        except Exception as exc:
+            print(f"[Jev Shadow] Skipped after an internal error: {type(exc).__name__}")
+
+    def jev_hybrid_mode(self) -> tuple:
+        """("off" | "shadow" | "apply", reason) for ai_filter.jev_hybrid. Any config error means off."""
+        try:
+            from trendradar.ai.jev_hybrid import plan_mode
+            from trendradar.core.jev_config import HybridSettings, JevSettings
+            hybrid = HybridSettings.from_mapping(self._filter_config.get("JEV_HYBRID"))
+            jev = JevSettings.from_mapping(self.config.get("JEV"))
+        except Exception:
+            return "off", "invalid_config"
+        return plan_mode(hybrid, jev, client_present=self._jev_client is not None)
+
+    def _run_jev_hybrid(self, mode, reason, pending, active_tags, interests_content,
+                        effective_interests_file, current_hash, *, baseline=None):
+        """Return a HybridPlan. Never raises.
+
+        In "apply" mode, headlines Jev decides with enough confidence skip LiteLLM and
+        every other headline falls back to it. In "shadow" mode nothing changes.
+        """
+        from trendradar.ai.jev_hybrid import build_plan, fallback_plan, in_canary
+        try:
+            from trendradar.core.jev_config import HybridSettings
+
+            hybrid = HybridSettings.from_mapping(self._filter_config.get("JEV_HYBRID"))
+            percent = 100 if mode == "shadow" or hybrid.rollout == "active" else hybrid.canary_percent
+            asked = {st: [n for n in items if in_canary(st, n, percent)] for st, items in pending.items()}
+            canary = {st: {n["id"] for n in items} for st, items in asked.items()}
+            observations = self._observe_jev(asked, active_tags, interests_content,
+                                             effective_interests_file, current_hash)
+            if baseline is not None:
+                self._record_jev_agreement(observations, *baseline)
+            by_id = {st: {} for st in pending}
+            for observation in observations:
+                by_id[observation.source_type][observation.news_item_id] = observation
+            plan = build_plan(mode, reason, hybrid, pending, by_id, canary, active_tags)
+        except Exception as exc:
+            print(f"[Jev Hybrid] Internal error ({type(exc).__name__}); using the existing classifier")
+            plan = fallback_plan(pending, mode, "hybrid_error")
+        self.last_jev_hybrid_telemetry = plan.telemetry
+        print(plan.telemetry.summary())
+        return plan
 
     def _handle_tag_update(
         self,
@@ -365,6 +497,21 @@ class AIFilterPipeline:
             print(f"[AI Filter] RSS batch {i // batch_size + 1}: {len(batch)} items -> {len(batch_results)} matches")
 
         return total_results, succeeded_news_ids, succeeded_rss_ids
+
+    def _record_jev_agreement(self, observations, total_results, succeeded_news_ids, succeeded_rss_ids) -> None:
+        """Count shadow-vs-LiteLLM agreement for headlines both classified this run. Metrics only."""
+        metrics = getattr(self._jev_client, "metrics_collector", None)
+        if not getattr(metrics, "enabled", False):
+            return
+        decided = {("hotlist", i) for i in succeeded_news_ids} | {("rss", i) for i in succeeded_rss_ids}
+        baseline_tags = {(r.get("source_type", "hotlist"), r.get("news_item_id")): r.get("tag_id")
+                         for r in total_results}
+        for o in observations:
+            key = (o.source_type, o.news_item_id)
+            # Only completed Jev decisions on headlines whose LiteLLM batch succeeded are comparable.
+            if o.outcome not in ("success", "unmatched") or key not in decided:
+                continue
+            metrics.record_agreement(o.category_tag_id == baseline_tags.get(key))
 
     def _save_results(self, total_results, succeeded_news_ids, succeeded_rss_ids, effective_interests_file, current_hash):
         if total_results:

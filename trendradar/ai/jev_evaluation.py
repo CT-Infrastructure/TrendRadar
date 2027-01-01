@@ -1,19 +1,14 @@
-"""Offline English/Chinese shadow evaluation and cost/latency benchmark for Jev.
+"""English/Chinese shadow evaluation and cost/latency benchmark for Jev.
 
 Three arms classify the same labelled fixture:
 
 * ``keyword``: the existing frequency-word matcher, one word group per tag.
-* ``litellm``: the existing ``AIFilter.classify_batch`` prompt and parser, with a
-  mocked chat client in place of LiteLLM.
-* ``jev``: per-headline shadow decisions from a mocked decision client. With the
-  ``client`` backend, decisions go through ``trendradar.ai.jev_client.JevClient``
-  (when that module is installed) with an in-process mock transport.
+* ``litellm``: the production ``AIFilter.classify_batch`` prompt and parser.
+* ``jev``: per-headline shadow decisions including a newsworthiness score.
 
-Every model response, token count and latency is simulated from a seed and the
-inputs in ``benchmark.json``. Nothing here sends a network request. The numbers
-exercise the harness and show where regressions would appear. They are not
-evidence of LiteLLM or Jev quality, latency or price, and the go/no-go verdict
-always refuses rollout while evidence is simulated.
+The default and client backends are seeded, offline simulations. An operator
+can separately authorize a bounded live run of the bundled synthetic fixture.
+No benchmark run can authorize rollout.
 """
 
 from __future__ import annotations
@@ -28,13 +23,20 @@ import os
 import random
 import re
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
+from trendradar.ai.jev_client import JevClient
+from trendradar.ai.jev_shadow import (
+    NEWSWORTHINESS, InMemoryShadowRecorder, JevShadowClassifier, ShadowContext,
+)
 from trendradar.core.frequency import load_frequency_words, matches_word_groups
+from trendradar.core.jev_config import JevSettings, sdk_installed
+from trendradar.source_trust import screen_title
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DEFAULT_FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "jev"
 FIXTURE_FILES = ("headlines.jsonl", "tags.json", "keywords.txt", "interests.txt", "benchmark.json")
 ADVERSARIAL_COHORTS = ("ad", "injection")
@@ -42,10 +44,9 @@ DISCLAIMER = (
     "Simulated evidence: model answers, tokens, latency and prices come from a seeded mock and "
     "placeholder inputs. They exercise the harness and do not measure LiteLLM or Jev."
 )
-LIVE_REFUSAL = (
-    "Live mode is not available from this harness. A live benchmark sends metered Jev and LiteLLM "
-    "traffic and needs explicit operator authorization, a budget and the merged Jev client (#3) and "
-    "shadow classifier (#5). No request was sent."
+LIVE_DISCLAIMER = (
+    "Live evidence from synthetic headlines. Model timings are measured. Costs use placeholder prices "
+    "and estimated tokens where usage is unavailable. Review provider billing before rollout."
 )
 
 
@@ -157,10 +158,11 @@ def simulate_answer(seed: int, arm: str, item: Dict, tag_ids: Sequence[int], sim
 @dataclass
 class Prediction:
     tag: Optional[int]
-    outcome: str  # model | abstain | fallback | silent_failure
+    outcome: str  # model | abstain | fallback | silent_failure | withheld
     status: str = "success"
     confidence: Optional[float] = None
     relevance_prob: Optional[float] = None
+    newsworthiness: Optional[str] = None
 
 
 @dataclass
@@ -188,7 +190,7 @@ def run_keyword(fixture: Fixture) -> ArmRun:
 
 
 def _prompt_text(message):
-    """Message text, with a #11 quoted data message expanded to its source text (works with or without #11)."""
+    """Read headline IDs from quoted source data or a plain legacy prompt."""
     content = message["content"]
     try:
         data = json.loads(content)
@@ -214,7 +216,7 @@ class SimulatedChatClient:
         ids = [int(i) for i in self._line.findall(prompt)]
         batch_key = ",".join(self.index[i]["id"] for i in ids)
         roll = _rng(self.seed, "litellm-batch", batch_key).random()
-        call = {"ids": ids, "prompt": prompt, "mode": "ok"}
+        call = {"prompt": "\n".join(m["content"] for m in messages), "mode": "ok"}
         self.calls.append(call)
         if roll < self.sim["batch_error_rate"]:
             call["mode"] = "error"
@@ -233,7 +235,32 @@ class SimulatedChatClient:
         return call["response"]
 
 
-def run_litellm(fixture: Fixture, seed: int, keyword: ArmRun) -> ArmRun:
+class _LiveChat:
+    """Send at most one request per batch to the single model selected by the operator."""
+
+    def __init__(self, client, model: str, limit: int):
+        self.client, self.model, self.limit = client, model, limit
+        self.calls = []
+
+    def chat(self, messages, **kwargs):
+        if len(self.calls) >= self.limit:
+            raise RuntimeError("Benchmark request limit reached")
+        call = {"mode": "error", "tokens_in": estimate_tokens("\n".join(m["content"] for m in messages)),
+                "tokens_out": 0, "usage_reported": False}
+        self.calls.append(call)
+        response = self.client.chat_routed(
+            messages, model=self.model, allowed_models=(self.model,), max_tokens=1024,
+            timeout=20, num_retries=0,
+        )
+        if response.prompt_tokens is not None and response.completion_tokens is not None:
+            call.update(tokens_in=response.prompt_tokens, tokens_out=response.completion_tokens, usage_reported=True)
+        else:
+            call.update(tokens_out=estimate_tokens(response.content))
+        call["mode"] = "ok"
+        return response.content
+
+
+def run_litellm(fixture: Fixture, seed: int, keyword: ArmRun, live_chat: _LiveChat | None = None) -> ArmRun:
     from trendradar.ai.filter import AIFilter
 
     spec = fixture.config["litellm"]
@@ -244,7 +271,7 @@ def run_litellm(fixture: Fixture, seed: int, keyword: ArmRun) -> ArmRun:
         ai_filter = AIFilter({}, filter_config, get_time_func=lambda: None)
     if not ai_filter.classify_user:
         raise RuntimeError("config/ai_filter/prompt.txt is missing; the LiteLLM arm needs the production prompt")
-    client = SimulatedChatClient(fixture, seed, spec["simulation"], index)
+    client = live_chat or SimulatedChatClient(fixture, seed, spec["simulation"], index)
     ai_filter.client = client
     tags = [{"id": t["id"], "tag": t["tag"], "description": t["description"]} for t in fixture.tags]
     predictions: Dict[int, Prediction] = {}
@@ -254,20 +281,34 @@ def run_litellm(fixture: Fixture, seed: int, keyword: ArmRun) -> ArmRun:
     for start in range(0, len(numbers), spec["batch_size"]):
         batch = numbers[start:start + spec["batch_size"]]
         titles = [{"id": n, "title": index[n]["title"], "source": index[n]["source"]} for n in batch]
-        with contextlib.redirect_stdout(io.StringIO()):
+        before = len(client.calls)
+        started = time.perf_counter()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             result = ai_filter.classify_batch(titles, tags, fixture.interests)
+        if len(client.calls) == before:  # every title was screened out
+            for n in batch:
+                predictions[n] = Prediction(None, "withheld", "withheld", relevance_prob=0.0)
+                item_latency[n] = 0.0
+            continue
         call = client.calls[-1]
-        tokens_in, tokens_out = estimate_tokens(call["prompt"]), estimate_tokens(call["response"])
-        latency = simulated_latency_ms(seed, f"litellm:{start}", tokens_in, tokens_out, spec["latency_ms"])
+        if live_chat:
+            latency = (time.perf_counter() - started) * 1000
+            tokens_in, tokens_out = call["tokens_in"], call["tokens_out"]
+            if result is None and call["mode"] == "ok":
+                call["mode"] = "invalid_json"
+        else:
+            tokens_in, tokens_out = estimate_tokens(call["prompt"]), estimate_tokens(call["response"])
+            latency = simulated_latency_ms(seed, f"litellm:{start}", tokens_in, tokens_out, spec["latency_ms"])
         requests.append({"items": len(batch), "tokens_in": tokens_in, "tokens_out": tokens_out, "latency_ms": latency,
-                         "status": call["mode"]})
+                         "status": call["mode"], "usage_reported": call.get("usage_reported", False)})
         if call["mode"] == "invalid_json":
-            # Before issue #5, the parser returns [] for invalid JSON, so the batch looks like a valid zero-match batch.
             invalid_json_handling = "failure" if result is None else "zero_match"
         matched = {r["news_item_id"]: r for r in (result or [])}
         for n in batch:
             item_latency[n] = latency
-            if result is None:  # classify_batch signals failure; production retries later, we fall back
+            if screen_title(index[n]["title"]) is None:
+                predictions[n] = Prediction(None, "withheld", "withheld", relevance_prob=0.0)
+            elif result is None:  # classify_batch signals failure; production retries later, we fall back
                 base = keyword.predictions[n - 1]
                 status = "invalid_response" if call["mode"] == "invalid_json" else "api_error"
                 predictions[n] = Prediction(base.tag, "fallback", status, relevance_prob=base.relevance_prob)
@@ -279,8 +320,8 @@ def run_litellm(fixture: Fixture, seed: int, keyword: ArmRun) -> ArmRun:
             else:
                 predictions[n] = Prediction(None, "model", relevance_prob=0.0)
     return ArmRun("litellm", [predictions[n] for n in numbers], requests, [item_latency[n] for n in numbers],
-                  spec["concurrency"], spec["price_usd_per_million_tokens"],
-                  {"invalid_json_handling": invalid_json_handling})
+                  1 if live_chat else spec["concurrency"], spec["price_usd_per_million_tokens"],
+                  {"invalid_json_handling": invalid_json_handling, "model": live_chat.model if live_chat else None})
 
 
 def _jev_tokens(fixture: Fixture, item: Dict) -> tuple[int, int]:
@@ -290,92 +331,92 @@ def _jev_tokens(fixture: Fixture, item: Dict) -> tuple[int, int]:
     return tokens_in + spec["prompt_overhead_tokens"], spec["output_tokens"]
 
 
-JevDecider = Callable[[Dict, SimulatedAnswer], tuple[str, Optional[int], Optional[float], Optional[float]]]
+class SimulatedJevTransport:
+    """Return the seeded result through the production question and response types."""
 
-
-def simulated_decider(item: Dict, answer: SimulatedAnswer):
-    """Default backend: return the simulated answer as status, tag, confidence and relevance probability."""
-    if answer.status != "success":
-        return answer.status, None, None, None
-    prob = answer.confidence if answer.tag is not None else round(1 - answer.confidence, 4)
-    return "success", answer.tag, answer.confidence, prob
-
-
-class JevClientDecider:
-    """Routes simulated answers through ``JevClient`` (PR #23) with an in-process mock transport."""
-
-    OTHER, UNSURE = "other", "unsure"
-
-    def __init__(self, fixture: Fixture):
-        from trendradar.ai.jev_client import ChoiceQuestion, JevClient, NoulQuestion
-        from trendradar.core.jev_config import JevSettings
-
-        self.pending: Dict[str, SimulatedAnswer] = {}
-        criteria = {str(t["id"]): f"{t['tag']}: {t['description']}" for t in fixture.tags}
-        criteria[self.OTHER] = "None of the tags applies"
-        criteria[self.UNSURE] = "Cannot decide from the headline"
-        self.labels = list(criteria)
-        self.questions = {
-            "tag": ChoiceQuestion("Pick the one tag that best fits the headline.", criteria, abstain_label=self.UNSURE),
-            "relevant": NoulQuestion("Is this headline relevant to the reader's interests?"),
-        }
-        settings = JevSettings(enabled=True, mode="shadow", max_retries=0, request_budget=10000,
-                               max_concurrency=1, circuit_failures=100, timeout_seconds=30)
-        self.client = JevClient(settings, transport=self, key_available=lambda: True)
-
-    def request(self, payload: dict, timeout: float) -> dict:  # SDKTransport
-        answer = self.pending[payload["state"]["item_ref"]]
+    def request(self, payload: dict, timeout: float) -> dict:
+        answer = self.answer
         if answer.status in ("timeout", "api_error"):
             return {"status": answer.status, "retryable": False}
-        if answer.status == "invalid_response":
-            label, probs = "tag-unknown", {"tag-unknown": 1.0}
-        else:
-            label = self.UNSURE if answer.status == "abstain" else (str(answer.tag) if answer.tag else self.OTHER)
-            rest = round((1 - answer.confidence) / (len(self.labels) - 1), 6)
-            probs = {name: (answer.confidence if name == label else rest) for name in self.labels}
+        labels = payload["questions"]["category"]["criteria"]
+        label = f"tag_{answer.tag}" if answer.tag is not None else "other"
+        if answer.status == "abstain":
+            label = "unsure"
+        elif answer.status == "invalid_response":
+            label = "tag-unknown"
+        rest = (1 - answer.confidence) / (len(labels) - 1)
         relevant = answer.confidence if answer.tag is not None else round(1 - answer.confidence, 4)
+        legend = {str(i): level for i, level in enumerate(NEWSWORTHINESS)}
         return {"status": "success", "answers": {
-            "tag": {"kind": "choice", "value": label, "confidence": answer.confidence, "probabilities": probs},
+            "category": {"kind": "choice", "value": label, "confidence": answer.confidence,
+                         "probabilities": {k: answer.confidence if k == label else rest for k in labels}},
             "relevant": {"kind": "noul", "value": relevant},
+            "importance": {"kind": "score", "value": self.score, "confidence": 1.0, "legend": legend,
+                           "probabilities": {k: float(int(k) == self.score) for k in legend}},
         }}
 
-    def __call__(self, item: Dict, answer: SimulatedAnswer):
-        self.pending[item["id"]] = answer
-        result = self.client.decide(state={"item_ref": item["id"], "title": item["title"], "source": item["source"]},
-                                    questions=self.questions)
-        if result.status.value != "success":
-            return result.status.value, None, None, None
-        label = result.answers["tag"].value
-        tag = None if label == self.OTHER else int(label)
-        return "success", tag, result.answers["tag"].confidence, result.answers["relevant"].value
 
-
-def run_jev(fixture: Fixture, seed: int, keyword: ArmRun, decider: Optional[JevDecider] = None) -> ArmRun:
+def run_jev(fixture: Fixture, seed: int, keyword: ArmRun, client: JevClient | None = None,
+            transport: SimulatedJevTransport | None = None) -> ArmRun:
     spec = fixture.config["jev"]
     tag_ids = [t["id"] for t in fixture.tags]
-    decider = decider or simulated_decider
+    live = client is not None and transport is None
+    if client is not None:
+        classifier = JevShadowClassifier(client, InMemoryShadowRecorder())
+        context = ShadowContext("2000-01-01", "interests.txt", fixture.sha256, client.settings.model)
     predictions, requests, latencies = [], [], []
     for n, item in enumerate(fixture.items):
-        answer = simulate_answer(seed, "jev", item, tag_ids, spec["simulation"])
-        status, tag, confidence, prob = decider(item, answer)
+        if screen_title(item["title"]) is None:
+            predictions.append(Prediction(None, "withheld", "withheld", relevance_prob=0.0))
+            latencies.append(0.0)
+            continue
+        if not live:
+            answer = simulate_answer(seed, "jev", item, tag_ids, spec["simulation"])
+            # Independent seeded importance result. Only the simulation can see the gold labels.
+            high = item["priority"] == "high"
+            if _rng(seed, "importance", item["id"]).random() >= spec["simulation"]["importance_accuracy"]:
+                high = not high
+            score = 2 if high else 0
+            if transport is not None:
+                transport.answer, transport.score = answer, score
+        requested = True
+        if client is not None:
+            before = client.metrics()["requests"]
+            started = time.perf_counter()
+            observation, = classifier.classify(
+                [{"id": n + 1, "title": item["title"], "source_id": item["source"], "source_name": item["source"]}],
+                source_type="hotlist", active_tags=fixture.tags, interests_content=fixture.interests, context=context,
+            )
+            latency = (time.perf_counter() - started) * 1000
+            requested = client.metrics()["requests"] > before
+            status, tag = observation.error_code or observation.adapter_status, observation.category_tag_id
+            confidence, prob = observation.category_confidence, observation.relevance_probability
+            importance = observation.newsworthiness
+        else:
+            status, tag = answer.status, answer.tag
+            confidence = answer.confidence if tag is not None else None
+            prob = answer.confidence if tag is not None else round(1 - answer.confidence, 4)
+            importance = NEWSWORTHINESS[score]
         tokens_in, tokens_out = _jev_tokens(fixture, item)
         if status in ("timeout", "api_error"):
             tokens_out = 0
-        latency = simulated_latency_ms(seed, f"jev:{item['id']}", tokens_in, tokens_out, spec["latency_ms"])
-        if status == "timeout":
-            latency = max(latency, 10000.0)  # a timed-out request costs the full default deadline
-        requests.append({"items": 1, "tokens_in": tokens_in, "tokens_out": tokens_out, "latency_ms": latency, "status": status})
+        if not live:
+            latency = simulated_latency_ms(seed, f"jev:{item['id']}", tokens_in, tokens_out, spec["latency_ms"])
+            if status == "timeout":
+                latency = max(latency, 10000.0)
+        if requested:
+            requests.append({"items": 1, "tokens_in": tokens_in, "tokens_out": tokens_out,
+                             "latency_ms": latency, "status": status})
         latencies.append(latency)
-        base = keyword.predictions[n]
         if status == "success":
-            predictions.append(Prediction(tag, "model", status, confidence, prob))
-        else:  # shadow: abstentions and failures leave the existing (keyword) decision in place
+            predictions.append(Prediction(tag, "model", status, confidence, prob, importance))
+        else:
+            base = keyword.predictions[n]
             predictions.append(Prediction(base.tag, "abstain" if status == "abstain" else "fallback", status,
                                           relevance_prob=base.relevance_prob))
-    extra = {}
-    if isinstance(decider, JevClientDecider):
-        extra["client_metrics"] = decider.client.metrics()
-    return ArmRun("jev", predictions, requests, latencies, spec["concurrency"], spec["price_usd_per_million_tokens"], extra)
+    extra = {"client_metrics": client.metrics(), "model": client.settings.model} if client is not None else {}
+    return ArmRun("jev", predictions, requests, latencies, 1 if live else spec["concurrency"],
+                  spec["price_usd_per_million_tokens"], extra)
 
 
 # ---------------------------------------------------------------------------
@@ -402,6 +443,21 @@ def percentile(values: Sequence[float], q: float) -> Optional[float]:
         return None
     ordered = sorted(values)
     return ordered[max(0, math.ceil(q / 100 * len(ordered)) - 1)]
+
+
+def newsworthiness_metrics(items, preds):
+    """Score major/urgent against high-priority labels, counting missed highs even on abstention."""
+    scored = sum(p.newsworthiness is not None for p in preds)
+    high = [i["priority"] == "high" for i in items]
+    alerts = [p.newsworthiness in ("major", "urgent") for p in preds]
+    hits = sum(expected and alert for expected, alert in zip(high, alerts))
+    return {
+        "scored": scored,
+        "coverage": _r(_div(scored, len(items))),
+        "precision": _r(_div(hits, sum(alerts))),
+        "recall": _r(_div(hits, sum(high))) if scored else None,
+        "false_alert_rate": _r(_div(sum(alerts) - hits, len(items) - sum(high))) if scored else None,
+    }
 
 
 def quality_metrics(items: Sequence[Dict], preds: Sequence[Prediction], tag_ids: Sequence[int]) -> Dict[str, Any]:
@@ -439,6 +495,7 @@ def quality_metrics(items: Sequence[Dict], preds: Sequence[Prediction], tag_ids:
         "per_tag": per_tag,
         "macro_f1": _r(_div(sum(supported), len(supported))),
         "top_priority_recall": _r(_div(sum(p.tag == i["gold_tag"] for i, p in high), len(high))),
+        "newsworthiness": newsworthiness_metrics(items, preds),
         "calibration": {"answered_with_confidence": len(answered), "ece_5bin": _r(ece),
                         "relevance_brier": _r(_div(sum((pr - float(g)) ** 2 for pr, g in probs), len(probs)))},
         "abstain_rate": _r(outcomes.get("abstain", 0) / n) if n else None,
@@ -461,6 +518,10 @@ def cost_latency(run: ArmRun, n_items: int, items_per_day: int) -> Dict[str, Any
     return {
         "estimate": True,
         "requests": len(run.requests),
+        "requests_with_reported_usage": sum(r.get("usage_reported", False) for r in run.requests),
+        "retry_rate": _r(_div(run.extra.get("client_metrics", {}).get("retries", 0), len(run.requests))),
+        "failure_rate": _r(_div(sum(count for status, count in statuses.items()
+                                   if status not in ("success", "abstain", "ok")), len(run.requests))),
         "requests_per_item": _r(len(run.requests) / n_items),
         "request_statuses": dict(sorted(statuses.items())),
         "tokens_in": tokens_in,
@@ -511,6 +572,7 @@ def stratify(items: Sequence[Dict], preds: Sequence[Prediction], tag_ids, thresh
             strata[dimension][value] = {k: q[k] for k in ("n", "accuracy", "false_alert_rate", "abstain_rate",
                                                          "fallback_rate", "silent_failure_rate")}
             strata[dimension][value]["relevance_f1"] = q["relevance"]["f1"]
+            strata[dimension][value]["newsworthiness"] = q["newsworthiness"]
             strata[dimension][value]["flags"] = flags
     return strata
 
@@ -537,6 +599,8 @@ def go_no_go(arms: Dict[str, Dict], thresholds: Dict, evidence: str) -> Dict[str
          for lang, s in jev["strata"]["language"].items()]
     urgent = [
         check("top_priority_recall", q["top_priority_recall"], ">=", u["min_top_priority_recall"]),
+        check("newsworthiness_recall", q["newsworthiness"]["recall"], ">=", u["min_top_priority_recall"]),
+        check("newsworthiness_false_alert_rate", q["newsworthiness"]["false_alert_rate"], "<=", u["max_false_alert_rate"]),
         check("false_alert_rate", q["false_alert_rate"], "<=", u["max_false_alert_rate"]),
         check("p95_latency_ms", c["latency_ms_p95"], "<=", u["max_p95_latency_ms"]),
     ]
@@ -551,7 +615,8 @@ def go_no_go(arms: Dict[str, Dict], thresholds: Dict, evidence: str) -> Dict[str
     return result
 
 
-SUMMARY_HIGHER_IS_BETTER = ("accuracy", "macro_f1", "relevance_f1", "top_priority_recall")
+SUMMARY_HIGHER_IS_BETTER = ("accuracy", "macro_f1", "relevance_f1", "top_priority_recall",
+                            "newsworthiness_precision", "newsworthiness_recall")
 SUMMARY_LOWER_IS_BETTER = ("false_alert_rate", "abstain_rate", "fallback_rate", "silent_failure_rate", "ece_5bin",
                            "requests_per_item", "tokens_per_item", "latency_ms_p50", "latency_ms_p95",
                            "cost_usd_per_1k_items", "projected_daily_cost_usd")
@@ -563,6 +628,8 @@ def summarize(report: Dict) -> Dict[str, Any]:
         q, c = arm["quality"], arm["cost_latency"]
         arms[name] = {
             "accuracy": q["accuracy"], "macro_f1": q["macro_f1"], "relevance_f1": q["relevance"]["f1"],
+            "newsworthiness_precision": q["newsworthiness"]["precision"],
+            "newsworthiness_recall": q["newsworthiness"]["recall"],
             "top_priority_recall": q["top_priority_recall"], "false_alert_rate": q["false_alert_rate"],
             "abstain_rate": q["abstain_rate"], "fallback_rate": q["fallback_rate"],
             "silent_failure_rate": q["silent_failure_rate"], "ece_5bin": q["calibration"]["ece_5bin"],
@@ -573,12 +640,6 @@ def summarize(report: Dict) -> Dict[str, Any]:
     return {"schema_version": SCHEMA_VERSION, "evidence": report["evidence"], "seed": report["seed"],
             "fixture_sha256": report["fixture_sha256"],
             "litellm_invalid_json_handling": report["arms"]["litellm"].get("invalid_json_handling"), "arms": arms}
-
-
-def golden_summary_path(fixtures: Path | str, invalid_json_handling: Optional[str]) -> Path:
-    """The golden summary for the parser semantics in this checkout (issue #5 changes them)."""
-    name = "expected_summary.json" if invalid_json_handling == "zero_match" else f"expected_summary.{invalid_json_handling}.json"
-    return Path(fixtures) / name
 
 
 def compare(previous: Dict, current: Dict, tolerance: float = 1e-9) -> List[Dict[str, Any]]:
@@ -606,16 +667,47 @@ def compare(previous: Dict, current: Dict, tolerance: float = 1e-9) -> List[Dict
 # Orchestration and reporting
 # ---------------------------------------------------------------------------
 
-def run_benchmark(fixture: Fixture, seed: Optional[int] = None, jev_backend: str = "simulated") -> Dict[str, Any]:
+class LivePreflightError(ValueError):
+    """Invalid or incomplete authorization. No provider calls have begun."""
+
+
+def _live_clients(fixture: Fixture, model: str | None, request_budget: int | None):
+    """Preflight both providers and reserve one attempt per headline or batch before either sends."""
+    from trendradar.ai.client import AIClient
+
+    if os.environ.get("TRENDRADAR_JEV_BENCHMARK_LIVE") != "1":
+        raise LivePreflightError("Live mode needs separate operator authorization via TRENDRADAR_JEV_BENCHMARK_LIVE=1.")
+    if fixture != load_fixture():
+        raise LivePreflightError("Live mode accepts only the bundled synthetic fixture.")
+    if not model or not re.fullmatch(r"[\w.-]+/[\w./-]{1,128}", model):
+        raise LivePreflightError("Specify an approved LiteLLM provider/model with --model.")
+    headlines = len(fixture.items)
+    batches = math.ceil(headlines / fixture.config["litellm"]["batch_size"])
+    if type(request_budget) is not int or request_budget < headlines + batches:
+        raise LivePreflightError(f"This fixture requires --request-budget of at least {headlines + batches}.")
+    if not all(os.environ.get(k, "").strip() for k in ("AI_API_KEY", "TYPESAFE_API_KEY")) or not sdk_installed():
+        raise LivePreflightError("Live mode requires AI_API_KEY, TYPESAFE_API_KEY and the pinned Jev SDK.")
+    chat = _LiveChat(AIClient({"MODEL": model}), model, batches)
+    settings = JevSettings(enabled=True, mode="shadow", max_concurrency=1, request_budget=headlines, max_retries=0)
+    return chat, JevClient(settings)
+
+
+def run_benchmark(fixture: Fixture, seed: Optional[int] = None, jev_backend: str = "simulated", *,
+                  model: str | None = None, request_budget: int | None = None) -> Dict[str, Any]:
+    live_chat = client = transport = None
+    if jev_backend == "live":
+        live_chat, client = _live_clients(fixture, model, request_budget)
+    elif jev_backend == "client":
+        transport = SimulatedJevTransport()
+        settings = JevSettings(enabled=True, mode="shadow", max_retries=0, request_budget=10000,
+                               max_concurrency=1, circuit_failures=100, timeout_seconds=30)
+        client = JevClient(settings, transport=transport, key_available=lambda: True)
+    elif jev_backend != "simulated":
+        raise ValueError("jev_backend must be simulated, client or live")
     seed = fixture.config["seed"] if seed is None else seed
     tag_ids = [t["id"] for t in fixture.tags]
-    decider = None
-    if jev_backend == "client":
-        decider = JevClientDecider(fixture)
-    elif jev_backend != "simulated":
-        raise ValueError("jev_backend must be simulated or client")
     keyword = run_keyword(fixture)
-    runs = [keyword, run_litellm(fixture, seed, keyword), run_jev(fixture, seed, keyword, decider)]
+    runs = [keyword, run_litellm(fixture, seed, keyword, live_chat), run_jev(fixture, seed, keyword, client, transport)]
     per_day = fixture.config["projection"]["items_per_day"]
     thresholds = fixture.config["thresholds"]
     arms = {}
@@ -632,12 +724,12 @@ def run_benchmark(fixture: Fixture, seed: Optional[int] = None, jev_backend: str
             ta, tb = [p.tag for p in a.predictions], [p.tag for p in b.predictions]
             agreement[f"{a.name}~{b.name}"] = {"rate": _r(sum(x == y for x, y in zip(ta, tb)) / len(ta)),
                                                 "cohen_kappa": _r(cohen_kappa(ta, tb))}
-    evidence = "simulated"
+    evidence = "live" if live_chat else "simulated"
     report = {
         "schema_version": SCHEMA_VERSION,
         "evidence": evidence,
-        "disclaimer": DISCLAIMER,
-        "seed": seed,
+        "disclaimer": LIVE_DISCLAIMER if live_chat else DISCLAIMER,
+        "seed": None if live_chat else seed,
         "jev_backend": jev_backend,
         "fixture_sha256": fixture.sha256,
         "item_count": len(fixture.items),
@@ -647,7 +739,8 @@ def run_benchmark(fixture: Fixture, seed: Optional[int] = None, jev_backend: str
         "go_no_go": go_no_go(arms, thresholds, evidence),
         "items": [{"id": item["id"], "gold_tag": item["gold_tag"],
                    **{run.name: {"tag": run.predictions[k].tag, "outcome": run.predictions[k].outcome,
-                                 "status": run.predictions[k].status} for run in runs}}
+                                 "status": run.predictions[k].status,
+                                 "newsworthiness": run.predictions[k].newsworthiness} for run in runs}}
                   for k, item in enumerate(fixture.items)],
     }
     return report
@@ -677,16 +770,20 @@ def render_markdown(report: Dict, regressions: Optional[List[Dict]] = None) -> s
             ("relevance F1", lambda a: a["quality"]["relevance"]["f1"]),
             ("false alert rate", lambda a: a["quality"]["false_alert_rate"]),
             ("top-priority recall", lambda a: a["quality"]["top_priority_recall"]),
+            ("newsworthiness precision", lambda a: a["quality"]["newsworthiness"]["precision"]),
+            ("newsworthiness recall", lambda a: a["quality"]["newsworthiness"]["recall"]),
+            ("newsworthiness coverage", lambda a: a["quality"]["newsworthiness"]["coverage"]),
             ("ECE (5 bins)", lambda a: a["quality"]["calibration"]["ece_5bin"]),
             ("relevance Brier", lambda a: a["quality"]["calibration"]["relevance_brier"]),
             ("abstain rate", lambda a: a["quality"]["abstain_rate"]),
             ("fallback rate", lambda a: a["quality"]["fallback_rate"]),
             ("silent failure rate", lambda a: a["quality"]["silent_failure_rate"])]
     out += [f"| {label} | " + " | ".join(_fmt(get(arms[n])) for n in names) + " |" for label, get in rows]
-    out += ["", "## Cost and latency (estimates from the mock)", "", "| metric | " + " | ".join(names) + " |",
+    out += ["", "## Cost estimates and latency", "", "| metric | " + " | ".join(names) + " |",
             "|---" * (len(names) + 1) + "|"]
-    for key in ("requests_per_item", "tokens_per_item", "latency_ms_p50", "latency_ms_p95", "concurrency",
-                "run_makespan_ms", "cost_usd_per_1k_items", "projected_daily_cost_usd"):
+    for key in ("requests", "requests_per_item", "requests_with_reported_usage", "tokens_per_item",
+                "failure_rate", "retry_rate", "latency_ms_p50", "latency_ms_p95", "concurrency",
+                "run_makespan_ms", "cost_usd", "cost_usd_per_1k_items", "projected_daily_cost_usd"):
         out.append(f"| {key} | " + " | ".join(_fmt(arms[n]["cost_latency"][key]) for n in names) + " |")
     out += ["", "## Agreement", "", "| pair | rate | Cohen's kappa |", "|---|---|---|"]
     out += [f"| {pair} | {_fmt(v['rate'])} | {_fmt(v['cohen_kappa'])} |" for pair, v in report["agreement"].items()]
@@ -715,26 +812,36 @@ def _dump(data: Any) -> str:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Offline Jev shadow evaluation and cost/latency benchmark.")
+    parser = argparse.ArgumentParser(description="Jev shadow evaluation and cost/latency benchmark. Offline by default.",
+                                     allow_abbrev=False)
     parser.add_argument("--fixtures", default=str(DEFAULT_FIXTURES))
     parser.add_argument("--seed", type=int)
     parser.add_argument("--jev-backend", choices=("simulated", "client"), default="simulated",
-                        help="client routes mocked answers through trendradar.ai.jev_client (requires #3)")
+                        help="client routes mocked answers through the production shadow classifier and Jev client")
     parser.add_argument("--json-out", help="write the full JSON report here")
     parser.add_argument("--markdown-out", help="write the human-readable report here")
     parser.add_argument("--summary-out", help="write the compact summary (golden format) here")
     parser.add_argument("--compare", help="summary JSON from an earlier run; regressions are listed")
     parser.add_argument("--fail-on-regression", action="store_true")
-    parser.add_argument("--live", action="store_true", help="refused: live traffic needs operator authorization")
+    parser.add_argument("--live", action="store_true", help="send the bundled synthetic fixture to both paid providers")
+    parser.add_argument("--model", help="approved provider/model for live LiteLLM requests")
+    parser.add_argument("--request-budget", type=int, help="maximum combined live provider attempts")
     args = parser.parse_args(argv)
-    if args.live:
-        print(LIVE_REFUSAL, file=sys.stderr)
+    if args.live and (args.seed is not None or args.jev_backend != "simulated"):
+        parser.error("Simulation options cannot be combined with --live")
+    if not args.live and (args.model or args.request_budget is not None):
+        parser.error("--model and --request-budget require --live")
+    previous = json.loads(Path(args.compare).read_text(encoding="utf-8")) if args.compare else None
+    try:
+        report = run_benchmark(load_fixture(args.fixtures), args.seed, "live" if args.live else args.jev_backend,
+                               model=args.model, request_budget=args.request_budget)
+    except LivePreflightError as exc:
+        print(f"{exc} No request was sent.", file=sys.stderr)
         return 2
-    report = run_benchmark(load_fixture(args.fixtures), args.seed, args.jev_backend)
     summary = summarize(report)
     regressions = None
-    if args.compare:
-        regressions = compare(json.loads(Path(args.compare).read_text(encoding="utf-8")), summary)
+    if previous is not None:
+        regressions = compare(previous, summary)
         report["regressions"] = regressions
     markdown = render_markdown(report, regressions)
     for path, text in ((args.json_out, _dump(report)), (args.markdown_out, markdown), (args.summary_out, _dump(summary))):

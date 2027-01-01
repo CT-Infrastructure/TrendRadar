@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the offline Jev shadow evaluation. See docs/jev-evaluation.md."""
+"""Run the Jev shadow evaluation. Offline by default. See docs/jev-evaluation.md."""
 
 import sys
 from pathlib import Path

@@ -1,0 +1,561 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/Poppins-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/Poppins-Medium.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/fonts/Poppins-SemiBold.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/JetBrainsMono-Medium.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/JetBrainsMono-Bold.woff2") format("woff2");
+}
+
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --color-background: var(--bg-base);
+  --color-foreground: var(--text-primary);
+  --color-surface: var(--bg-surface);
+  --color-surface-elevated: var(--bg-elevated);
+  --color-surface-subtle: var(--bg-subtle);
+  --color-border: var(--border-default);
+  --color-border-strong: var(--border-strong);
+  --color-muted: var(--bg-muted);
+  --color-muted-foreground: var(--text-muted);
+  --color-secondary-foreground: var(--text-secondary);
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-primary-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-border: var(--brand-border);
+  --color-accent-indigo: var(--brand-indigo);
+  --color-success: var(--status-success);
+  --color-warning: var(--status-warning);
+  --color-danger: var(--status-danger);
+  --font-sans: "Poppins", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "Source Han Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "Cascadia Code", Menlo, Monaco, Consolas, monospace;
+}
+
+/* Status utilities follow the CompleteTech brand palette: teal/emerald = success, amber = warning, red = error */
+@theme {
+  --color-teal-100: #DCFCE7;
+  --color-teal-200: #BBF7D0;
+  --color-teal-300: #6EE7B7;
+  --color-teal-400: #34D399;
+  --color-teal-500: #10A56F;
+  --color-teal-600: #067647;
+  --color-teal-700: #067647;
+  --color-teal-800: #05603A;
+  --color-teal-900: #054F31;
+  --color-emerald-100: #DCFCE7;
+  --color-emerald-200: #BBF7D0;
+  --color-emerald-300: #6EE7B7;
+  --color-emerald-400: #34D399;
+  --color-emerald-500: #10A56F;
+  --color-emerald-600: #067647;
+  --color-emerald-700: #067647;
+  --color-emerald-800: #05603A;
+  --color-emerald-900: #054F31;
+  --color-amber-100: #FFEDD5;
+  --color-amber-200: #FED7AA;
+  --color-amber-300: #FDBA74;
+  --color-amber-400: #FB923C;
+  --color-amber-500: #EA580C;
+  --color-amber-600: #B84A00;
+  --color-amber-700: #9A4A00;
+  --color-amber-800: #7C3A00;
+  --color-amber-900: #652E00;
+  --color-amber-950: #3A2210;
+  --color-red-100: #FFE4E6;
+  --color-red-200: #FECDD3;
+  --color-red-300: #FDA4AF;
+  --color-red-400: #FB7185;
+  --color-red-500: #E11D48;
+  --color-red-600: #BE123C;
+  --color-red-700: #BE123C;
+  --color-red-800: #9F1239;
+  --color-red-900: #881337;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  /* CompleteTech brand palette */
+  --bg-base: #F8FAFC;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #EEF2FF;
+  --bg-muted: #E2E8F0;
+  --text-primary: #0F172A;
+  --text-secondary: #1E293B;
+  --text-muted: #475569;
+  --border-default: rgba(71, 85, 105, 0.16);
+  --border-strong: #CBD5E1;
+
+  --brand-primary: #005ADD;
+  --brand-primary-hover: #1E3A8A;
+  --brand-solid: #005ADD;
+  --brand-solid-hover: #1E3A8A;
+  --brand-sky: #00A7FD;
+  --brand-gold: #FFC300;
+  --brand-indigo: #1E3A8A;
+  --brand-soft: #EEF2FF;
+  --brand-border: rgba(0, 90, 221, 0.28);
+
+  /* Workflow Stage Color Blocks (Collect: Sky / Analyze: Royal / Deliver: Gold / System: Slate) */
+  --stage-collect-bar: #00A7FD;
+  --stage-collect-solid: #00A7FD;
+  --stage-collect-on-solid: #0F172A;
+  --stage-collect-text: #075985;
+  --stage-collect-soft: #E6F6FF;
+  --stage-collect-chip: rgba(0, 167, 253, 0.11);
+  --stage-collect-border: rgba(0, 167, 253, 0.42);
+  --stage-collect-ring: rgba(0, 167, 253, 0.24);
+
+  --stage-analyze-bar: #005ADD;
+  --stage-analyze-solid: #005ADD;
+  --stage-analyze-on-solid: #FFFFFF;
+  --stage-analyze-text: #005ADD;
+  --stage-analyze-soft: #EEF2FF;
+  --stage-analyze-chip: rgba(0, 90, 221, 0.1);
+  --stage-analyze-border: rgba(0, 90, 221, 0.34);
+  --stage-analyze-ring: rgba(0, 90, 221, 0.2);
+
+  --stage-deliver-bar: #FFC300;
+  --stage-deliver-solid: #FFC300;
+  --stage-deliver-on-solid: #0F172A;
+  --stage-deliver-text: #0F172A;
+  --stage-deliver-soft: #FFF8DB;
+  --stage-deliver-chip: rgba(255, 195, 0, 0.16);
+  --stage-deliver-border: rgba(255, 195, 0, 0.7);
+  --stage-deliver-ring: rgba(255, 195, 0, 0.35);
+
+  --stage-system-bar: #64748b;
+  --stage-system-solid: #475569;
+  --stage-system-on-solid: #FFFFFF;
+  --stage-system-text: #334155;
+  --stage-system-soft: #F1F5F9;
+  --stage-system-chip: rgba(71, 85, 105, 0.1);
+  --stage-system-border: rgba(71, 85, 105, 0.3);
+  --stage-system-ring: rgba(71, 85, 105, 0.16);
+
+  --nav-bg: rgba(248, 250, 252, 0.88);
+  --nav-border: #E2E8F0;
+
+  --status-success: #067647;
+  --status-warning: #9A4A00;
+  --status-danger: #BE123C;
+
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.09), 0 2px 8px rgba(15, 23, 42, 0.04);
+  --shadow-popover: 0 18px 44px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-base: #0F172A;
+  --bg-surface: #1E293B;
+  --bg-elevated: #1E293B;
+  --bg-subtle: #273449;
+  --bg-muted: #2B384E;
+  --text-primary: #F1F5F9;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+  --border-default: rgba(148, 163, 184, 0.17);
+  --border-strong: #475569;
+
+  --brand-primary: #00A7FD;
+  --brand-primary-hover: #5CC8FF;
+  --brand-solid: #005ADD;
+  --brand-solid-hover: #0049B8;
+  --brand-sky: #00A7FD;
+  --brand-gold: #FFC300;
+  --brand-indigo: #7EA6FF;
+  --brand-soft: #0B2A52;
+  --brand-border: rgba(0, 167, 253, 0.36);
+
+  /* Workflow Stage Color Blocks (Dark Mode) */
+  --stage-collect-bar: #00A7FD;
+  --stage-collect-solid: #00A7FD;
+  --stage-collect-on-solid: #0F172A;
+  --stage-collect-text: #5CC8FF;
+  --stage-collect-soft: rgba(0, 167, 253, 0.14);
+  --stage-collect-chip: rgba(0, 167, 253, 0.14);
+  --stage-collect-border: rgba(0, 167, 253, 0.4);
+  --stage-collect-ring: rgba(0, 167, 253, 0.24);
+
+  --stage-analyze-bar: #4D8DFF;
+  --stage-analyze-solid: #005ADD;
+  --stage-analyze-on-solid: #FFFFFF;
+  --stage-analyze-text: #A9C7FF;
+  --stage-analyze-soft: rgba(0, 90, 221, 0.26);
+  --stage-analyze-chip: rgba(0, 90, 221, 0.26);
+  --stage-analyze-border: rgba(77, 141, 255, 0.5);
+  --stage-analyze-ring: rgba(77, 141, 255, 0.26);
+
+  --stage-deliver-bar: #FFC300;
+  --stage-deliver-solid: #FFC300;
+  --stage-deliver-on-solid: #0F172A;
+  --stage-deliver-text: #FFD65C;
+  --stage-deliver-soft: rgba(255, 195, 0, 0.12);
+  --stage-deliver-chip: rgba(255, 195, 0, 0.12);
+  --stage-deliver-border: rgba(255, 195, 0, 0.4);
+  --stage-deliver-ring: rgba(255, 195, 0, 0.22);
+
+  --stage-system-bar: #94a3b8;
+  --stage-system-solid: #475569;
+  --stage-system-on-solid: #FFFFFF;
+  --stage-system-text: #cbd5e1;
+  --stage-system-soft: rgba(148, 163, 184, 0.14);
+  --stage-system-chip: rgba(148, 163, 184, 0.13);
+  --stage-system-border: rgba(148, 163, 184, 0.34);
+  --stage-system-ring: rgba(148, 163, 184, 0.2);
+
+  --nav-bg: rgba(15, 23, 42, 0.88);
+  --nav-border: #334155;
+
+  --status-success: #34D399;
+  --status-warning: #FB923C;
+  --status-danger: #FB7185;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 16px 36px rgba(0, 0, 0, 0.45);
+  --shadow-popover: 0 20px 48px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+* {
+  box-sizing: border-box;
+  border-color: var(--border-default);
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.65;
+}
+
+::selection {
+  background: rgba(0, 90, 221, 0.22);
+  color: inherit;
+}
+
+.dark ::selection {
+  background: rgba(0, 167, 253, 0.34);
+}
+
+/* Product name beside the CompleteTech mark */
+.tr-brand-name {
+  color: var(--text-primary);
+}
+
+/* Smooth Radix Collapsible transitions */
+@keyframes collapsibleDown {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes collapsibleUp {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+.tr-collapsible-content {
+  overflow: hidden;
+}
+
+.tr-collapsible-content[data-state="open"] {
+  animation: collapsibleDown 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tr-collapsible-content[data-state="closed"] {
+  animation: collapsibleUp 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.38);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Ultra-slim right-edge scrollbar for Guided SideNav */
+.tr-sidenav-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.2) transparent;
+}
+.tr-sidenav-scroll::-webkit-scrollbar {
+  width: 3px;
+}
+.tr-sidenav-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.tr-sidenav-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.18);
+  border-radius: 9999px;
+}
+.tr-sidenav-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.38);
+}
+.dark .tr-sidenav-scroll {
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+.dark .tr-sidenav-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+}
+.dark .tr-sidenav-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* Hide native scrollbars on clean horizontal tab bars (wheel scrolling still works) */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Override Radix Select's default hidden scrollbar so long dropdowns show a clear scroll cue */
+.tr-select-viewport {
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(100, 116, 139, 0.38) transparent !important;
+}
+.tr-select-viewport::-webkit-scrollbar {
+  display: block !important;
+  width: 6px !important;
+}
+.tr-select-viewport::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.34) !important;
+  border-radius: 9999px !important;
+}
+.tr-select-viewport::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.54) !important;
+}
+.dark .tr-select-viewport {
+  scrollbar-color: rgba(148, 163, 184, 0.34) transparent !important;
+}
+.dark .tr-select-viewport::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28) !important;
+}
+
+/* Soft highlight pulse when linked navigation focuses a visual block */
+@keyframes focusRingPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(0, 90, 221, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(0, 90, 221, 0.25);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 90, 221, 0);
+  }
+}
+
+@keyframes trProgressPillPop {
+  0% {
+    transform: translate(-50%, -4px) scale(0.9);
+    opacity: 0;
+  }
+  40% {
+    transform: translate(-50%, 0) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+.tr-progress-pill-pop {
+  animation: trProgressPillPop 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Hover-revealed row delete actions: hidden at rest on pointer devices, smooth reveal on row hover/focus */
+.tr-hover-delete {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+.group\/row:hover .tr-hover-delete,
+.group\/row:focus-within .tr-hover-delete,
+.tr-hover-delete:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .tr-hover-delete {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.tr-focus-flash {
+  animation: focusRingPulse 1.4s ease-out;
+  border-radius: 16px;
+}
+
+/* Focus ring consistency — zero native black outline flash */
+.tr-focus-ring {
+  outline: none;
+}
+
+.tr-focus-ring:focus {
+  outline: none;
+}
+
+.tr-focus-ring:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+/* Text inputs, textareas, and select triggers use smooth border + halo instead of detached outer outline */
+input.tr-focus-ring:focus,
+input.tr-focus-ring:focus-visible,
+textarea.tr-focus-ring:focus,
+textarea.tr-focus-ring:focus-visible,
+[role="combobox"].tr-focus-ring:focus,
+[role="combobox"].tr-focus-ring:focus-visible {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 18%, transparent);
+}
+
+/* CodeMirror host styling */
+.cm-editor {
+  height: 100%;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.cm-editor.cm-focused {
+  outline: none;
+}
+
+/* Visual value-changed line & gutter highlight when form/visual controls update source */
+@keyframes cmValueFlash {
+  0% {
+    background-color: rgba(6, 118, 71, 0.24);
+  }
+  65% {
+    background-color: rgba(6, 118, 71, 0.14);
+  }
+  100% {
+    background-color: rgba(6, 118, 71, 0.08);
+  }
+}
+
+.cm-editor .cm-line.cm-value-flash-line {
+  background-color: rgba(6, 118, 71, 0.14);
+  box-shadow: inset 3px 0 0 var(--status-success);
+  animation: cmValueFlash 2.4s ease-out;
+}
+
+.dark .cm-editor .cm-line.cm-value-flash-line {
+  background-color: rgba(52, 211, 153, 0.18);
+  box-shadow: inset 3px 0 0 var(--status-success);
+}
+
+.cm-editor .cm-gutterElement.cm-value-flash-gutter {
+  background-color: rgba(6, 118, 71, 0.16);
+  color: var(--status-success) !important;
+  font-weight: 700;
+}
+
+.dark .cm-editor .cm-gutterElement.cm-value-flash-gutter {
+  background-color: rgba(52, 211, 153, 0.2);
+  color: var(--status-success) !important;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-collapsible-content[data-state="open"],
+  .tr-collapsible-content[data-state="closed"] {
+    animation: none;
+  }
+}
