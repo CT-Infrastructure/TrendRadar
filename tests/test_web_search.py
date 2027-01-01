@@ -1002,7 +1002,7 @@ class EndToEndAndCLITests(unittest.TestCase):
                 self.assertIn("低空经济政策", html_text)
                 self.assertIn("国家发改委发布低空经济高质量发展指导意见", html_text)
 
-                today_db = Path(tmp) / "output" / "search" / f"{datetime.now().strftime('%Y-%m-%d')}.db"
+                today_db = Path(tmp) / "output" / "search" / f"{analyzer.ctx.format_date()}.db"
                 self.assertTrue(today_db.exists(), "应持久化到 output/search/{date}.db")
             finally:
                 os.chdir(old_cwd)
