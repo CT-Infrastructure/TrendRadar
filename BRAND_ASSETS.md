@@ -7,6 +7,7 @@ The code in this repository is licensed under [GPL-3.0](LICENSE). The CompleteTe
 | Files | Used for |
 | --- | --- |
 | `docs/images/banner.png` | README banner |
+| `assets/icon.png` | TrendRadar icon ([how it was made](assets/PROMPTS.md)) |
 | `editor/public/favicon.ico`, `editor/public/favicon.svg`, `editor/public/favicon-32x32.png`, `editor/public/favicon-64x64.png`, `editor/public/apple-touch-icon.png` | Editor icons |
 | `editor/src/assets/brand/*` | Editor logos and mark |
 | `trendradar/report/assets/complete-tech-mark-128.png` | Mark in generated reports |
